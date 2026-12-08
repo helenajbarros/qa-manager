@@ -57,6 +57,12 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.8.23: filtro "Criado por" nos Casos de Teste
+- Novo filtro na lista de Casos de Teste para ver só os casos criados por uma pessoa (autor vem do histórico "criou o caso de teste"). Casos importados ou antigos sem esse registro aparecem em "(sem autor)". Botão "Limpar" junto.
+
+## v1.8.22: "Aberto por" também para bugs importados sem usuário
+- Bugs importados do ClickUp cujo criador não tem conta no QA Manager mostravam "—". Agora usam o nome do criador da task (guardado na descrição) na coluna "Aberto por", na busca e no filtro "Criado por".
+
 ## v1.8.21: filtro "Criado por"
 - Novo filtro na lista de Bugs para ver só os reports de uma pessoa (a lista vem dos autores existentes; "(sem autor)" mostra os que não têm). Entra no botão "Limpar".
 

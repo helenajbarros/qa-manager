@@ -107,6 +107,8 @@ function StepsSectionBug({ steps, onChange }) {
 
 const PAGE_SIZE = 10;
 /** bug trazido do ClickUp por "Importar" (a descrição termina com "Importado do ClickUp") */
+/** quem abriu o report: usuário do QA Manager ou, nos importados sem usuário, o criador da task no ClickUp */
+const creatorOf = (b: any): string => b?.created_by_name || (String(b?.description || "").match(/_Importado do ClickUp, criado por ([^_\n]+?)\._/)?.[1] || "").trim();
 const fromClickup = (b: any) => /_Importado do ClickUp/.test(String(b?.description || ""));
 
 const SEV_OPTS    = [{value:"low",label:"Baixa"},{value:"medium",label:"Média"},{value:"high",label:"Alta"},{value:"critical",label:"Crítica"}];
@@ -368,11 +370,11 @@ export default function Bugs() {
     if (filterSev && b.severity !== filterSev)          return false;
     if (filterSt  && b.status   !== filterSt)           return false;
     if (filterMod && String(b.module_id) !== filterMod) return false;
-    if (filterCreator === "__none" ? !!b.created_by_name : (filterCreator && (b.created_by_name || "") !== filterCreator)) return false;
+    if (filterCreator === "__none" ? !!creatorOf(b) : (filterCreator && creatorOf(b) !== filterCreator)) return false;
     if (filterOrigin === "clickup" && !fromClickup(b)) return false;
     if (filterOrigin === "local"   &&  fromClickup(b)) return false;
     if (search && !b.title.toLowerCase().includes(search.toLowerCase()) &&
-        !(b.created_by_name||"").toLowerCase().includes(search.toLowerCase()) &&
+        !creatorOf(b).toLowerCase().includes(search.toLowerCase()) &&
         !String(b.id).includes(search)) return false;
     if (filterCycle && filterCycle !== "none") {
       if (!cycleBugIdsSet) return true;
@@ -548,8 +550,8 @@ export default function Bugs() {
         <select value={filterCreator} onChange={e=>{ setFilterCreator(e.target.value); setPage(1); }}
           style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
           <option value="">Criado por</option>
-          {Array.from(new Set((bugs||[]).map((b:any)=>b.created_by_name).filter(Boolean))).sort((a:any,b:any)=>String(a).localeCompare(String(b),"pt-BR")).map((n:any)=><option key={n} value={n}>{n}</option>)}
-          {(bugs||[]).some((b:any)=>!b.created_by_name) && <option value="__none">(sem autor)</option>}
+          {Array.from(new Set((bugs||[]).map((b:any)=>creatorOf(b)).filter(Boolean))).sort((a:any,b:any)=>String(a).localeCompare(String(b),"pt-BR")).map((n:any)=><option key={n} value={n}>{n}</option>)}
+          {(bugs||[]).some((b:any)=>!creatorOf(b)) && <option value="__none">(sem autor)</option>}
         </select>
         <select value={filterOrigin} onChange={e=>{ setFilterOrigin(e.target.value); setPage(1); }}
           style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
@@ -622,7 +624,7 @@ export default function Bugs() {
                           style={{marginLeft:4,fontSize:12}}>🔒</span>
                       )}
                     </td>
-                    <td style={{fontSize:12,color:"var(--text-muted)"}}>{b.created_by_name || "—"}</td>
+                    <td style={{fontSize:12,color:"var(--text-muted)"}}>{creatorOf(b) || "—"}</td>
                     <td style={{fontSize:12,color:(b.assigned_to_name||(b as any).clickup_assignee) ? "var(--text)" : "var(--text-muted)"}} title={(b as any).clickup_assignee && !b.assigned_to_name ? "Responsável no ClickUp (sem usuário no QA Manager)" : undefined}>{b.assigned_to_name || (b as any).clickup_assignee || "—"}</td>
                     <td style={{fontSize:11,color:"var(--text-muted)",whiteSpace:"nowrap"}}>
                       {b.created_at ? new Date(b.created_at).toLocaleDateString("pt-BR") : "—"}

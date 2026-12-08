@@ -152,6 +152,7 @@ export default function TestCases() {
   const [search,    setSearch]    = useState("");
   const [filterMod, setFilterMod] = useState("");
   const [filterPri, setFilterPri] = useState("");
+  const [filterCreator, setFilterCreator] = useState("");
   const [page,      setPage]      = useState(1);
   const [pageSize,  setPageSize]  = useState(10);
   const [showExport, setShowExport] = useState(false);
@@ -350,6 +351,7 @@ export default function TestCases() {
   const filtered = (cases||[]).filter(c => {
     if (filterMod && String(c.module_id) !== filterMod) return false;
     if (filterPri && c.priority !== filterPri)           return false;
+    if (filterCreator === "__none" ? !!c.created_by_name : (filterCreator && (c.created_by_name || "") !== filterCreator)) return false;
     if (search && !c.title.toLowerCase().includes(search.toLowerCase()) &&
         !String(c.id).includes(search)) return false;
     return true;
@@ -563,6 +565,15 @@ export default function TestCases() {
           <option value="">Todas as prioridades</option>
           {PRI_OPTS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+        <select value={filterCreator} onChange={e=>{ setFilterCreator(e.target.value); setPage(1); }}
+          style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
+          <option value="">Criado por</option>
+          {Array.from(new Set((cases||[]).map(c=>c.created_by_name).filter(Boolean))).sort((a,b)=>String(a).localeCompare(String(b),"pt-BR")).map(n=><option key={String(n)} value={String(n)}>{n}</option>)}
+          {(cases||[]).some(c=>!c.created_by_name) && <option value="__none">(sem autor)</option>}
+        </select>
+        {(search||filterMod||filterPri||filterCreator) && (
+          <button className="btn btn-sm" onClick={()=>{ setSearch(""); setFilterMod(""); setFilterPri(""); setFilterCreator(""); setPage(1); }}>✕ Limpar</button>
+        )}
         <span style={{fontSize:12,color:"var(--text-muted)",alignSelf:"center"}}>{filtered.length} caso(s)</span>
       </div>
 

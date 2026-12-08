@@ -3,7 +3,9 @@ import { query, execute } from "../database/connection";
 const PRI_LABEL: Record<string, string> = { low: "Baixa", medium: "Média", high: "Alta", critical: "Crítica" };
 
 const BASE_Q = `
-  SELECT tc.*, m.name AS module_name, m.project_id, u.name AS assigned_to_name
+  SELECT tc.*, m.name AS module_name, m.project_id, u.name AS assigned_to_name,
+    (SELECT cu.name FROM test_case_activity ca JOIN users cu ON cu.id = ca.user_id
+     WHERE ca.test_case_id = tc.id AND ca.action = 'criou o caso de teste' ORDER BY ca.id ASC LIMIT 1) AS created_by_name
   FROM test_cases tc JOIN modules m ON m.id = tc.module_id LEFT JOIN users u ON u.id = tc.assigned_to_id
 `;
 
