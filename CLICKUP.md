@@ -57,6 +57,9 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.8.21: filtro "Criado por"
+- Novo filtro na lista de Bugs para ver só os reports de uma pessoa (a lista vem dos autores existentes; "(sem autor)" mostra os que não têm). Entra no botão "Limpar".
+
 ## v1.8.20: lista vazia em "Página 2 de 1"
 - Correção: ao clicar num cartão (Abertos, etc.) estando numa página adiante, a lista ficava vazia ("Página 2 de 1"). Agora volta à página 1 e a página nunca passa do total.
 

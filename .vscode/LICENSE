@@ -1,0 +1,17 @@
+QA Manager — Sistema de Gerenciamento de Qualidade de Software
+Desenvolvido por Helena Barros (2026)
+
+Este projeto nasceu da necessidade de substituir planilhas utilizadas no
+projeto PTHI por um sistema web completo de gestão de qualidade de software,
+com dashboard, ciclos de teste, gestão de bugs, relatórios e muito mais.
+
+O desenvolvimento foi realizado com o auxílio da inteligência artificial
+Claude (Anthropic), que atuou como parceira técnica ao longo de todo o
+processo — ajudando na escrita do código, revisão, correção de bugs e
+geração da documentação. Todas as decisões de produto, requisitos e direção do projeto são de autoria de Helena Barros.
+
+O uso institucional pelo LAVID e pelo projeto PTHI é autorizado.
+Para outros usos, entre em contato com a autora.
+
+Repositório: https://github.com/helenajbarros/qa-manager
+Sistema em produção: https://helenajbarros.github.io/qa-manager

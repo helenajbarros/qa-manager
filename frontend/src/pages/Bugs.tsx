@@ -310,6 +310,7 @@ export default function Bugs() {
   const [filterMod,      setFilterMod]      = useState("");
   const [filterCycle,    setFilterCycle]    = useState("");
   const [filterOrigin,   setFilterOrigin]   = useState("");
+  const [filterCreator,  setFilterCreator]  = useState("");
   const [saving,         setSaving]         = useState(false);
   const [err,            setErr]            = useState<string | null>(null);
   const [deepLinkOpened, setDeepLinkOpened] = useState(false);
@@ -367,6 +368,7 @@ export default function Bugs() {
     if (filterSev && b.severity !== filterSev)          return false;
     if (filterSt  && b.status   !== filterSt)           return false;
     if (filterMod && String(b.module_id) !== filterMod) return false;
+    if (filterCreator === "__none" ? !!b.created_by_name : (filterCreator && (b.created_by_name || "") !== filterCreator)) return false;
     if (filterOrigin === "clickup" && !fromClickup(b)) return false;
     if (filterOrigin === "local"   &&  fromClickup(b)) return false;
     if (search && !b.title.toLowerCase().includes(search.toLowerCase()) &&
@@ -402,7 +404,7 @@ export default function Bugs() {
     .filter(c => c.status !== "active")
     .sort((a, b) => new Date(b.start_date||0) - new Date(a.start_date||0))
     .slice(0, 5);
-  const hasFilters = filterSev || filterSt || filterMod || filterCycle || filterOrigin || search;
+  const hasFilters = filterSev || filterSt || filterMod || filterCycle || filterOrigin || filterCreator || search;
 
   async function handleSave(form) {
     setSaving(true); setErr(null);
@@ -543,6 +545,12 @@ export default function Bugs() {
           <option value="">Severidade</option>
           {SEV_OPTS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+        <select value={filterCreator} onChange={e=>{ setFilterCreator(e.target.value); setPage(1); }}
+          style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
+          <option value="">Criado por</option>
+          {Array.from(new Set((bugs||[]).map((b:any)=>b.created_by_name).filter(Boolean))).sort((a:any,b:any)=>String(a).localeCompare(String(b),"pt-BR")).map((n:any)=><option key={n} value={n}>{n}</option>)}
+          {(bugs||[]).some((b:any)=>!b.created_by_name) && <option value="__none">(sem autor)</option>}
+        </select>
         <select value={filterOrigin} onChange={e=>{ setFilterOrigin(e.target.value); setPage(1); }}
           style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
           <option value="">Origem</option>
@@ -555,7 +563,7 @@ export default function Bugs() {
           {(modules||[]).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
         {hasFilters && (
-          <button onClick={() => { setSearch(""); setFilterSev(""); setFilterSt(""); setFilterMod(""); setFilterCycle(""); setFilterOrigin(""); setPage(1); }}
+          <button onClick={() => { setSearch(""); setFilterSev(""); setFilterSt(""); setFilterMod(""); setFilterCycle(""); setFilterOrigin(""); setFilterCreator(""); setPage(1); }}
             style={{padding:"6px 12px",borderRadius:6,border:"1px solid var(--danger)",
               color:"var(--danger)",background:"none",fontSize:13,cursor:"pointer"}}>
             ✕ Limpar

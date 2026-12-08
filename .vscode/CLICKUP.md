@@ -1,0 +1,91 @@
+# Integração com o ClickUp (v1.8.2)
+
+**Enviar:** na tela de Bugs, marque os bugs e clique em "Enviar ao ClickUp como task". O link da task fica na coluna Tracker.
+**Espelhar:** quando a task muda de status no ClickUp (ex.: "em andamento"), o status do bug muda aqui.
+
+## Configuração (só admin, uma vez)
+1. ClickUp → Configurações → Apps → API Token (começa com `pk_`).
+2. Na tela de Bugs, clique em ⚙ → cole o token → "Salvar token" (fica criptografado, não volta para a tela).
+3. "Buscar listas (boards)" → escolha a lista → "Usar esta lista".
+4. (Opcional) "Ligar espelhamento automático": cria um webhook no ClickUp apontando para este servidor. Exige servidor em https
+   (defina `PUBLIC_API_URL=https://seu-servidor` se estiver atrás de proxy). Sem isso, use "↻ Sincronizar status".
+
+## Quem pode o quê
+- Admin: configura token, lista e espelhamento.
+- Admin, manager e editor: enviam bugs e sincronizam. Viewer só consulta.
+
+## Mapa de status (ClickUp → bug)
+tipo open / "a fazer" → aberto · "em andamento", "review", "teste" → em andamento · tipo done / "concluído" → corrigido · tipo closed → fechado.
+Status que o QA Manager não sabe traduzir não mudam o bug (aparecem em "Sincronizar status").
+
+## Envio automático (opcional)
+No ⚙, marque "Enviar ao ClickUp assim que um bug for criado". Vale só para bugs criados na tela "Novo bug" por admin/manager/editor.
+Bugs vindos do QA Autopilot continuam manuais. Se o ClickUp falhar, o bug é criado normalmente e você envia depois pelo botão.
+
+## Rodando local com Docker
+Abra `http://localhost:8080/qa-manager/` (login inicial `admin@qa.com` / `admin123`). A tela usa o backend do próprio compose, não o servidor publicado.
+
+## Token: cada pessoa usa o seu (v1.8.3)
+Cada usuário (editor ou acima) cola o próprio token pessoal em ⚙ ClickUp (ClickUp → Configurações → API da ClickUp). A task sai no nome de quem enviou. Sem token pessoal, o envio é bloqueado. O admin escolhe a lista e liga o espelhamento. Os tokens ficam criptografados no banco.
+
+## v1.8.6: anexos e status nos dois sentidos
+- Ao enviar, os arquivos de evidência do bug (até 10) são anexados na task.
+- Mudou o status do bug aqui → muda na task (usa o status equivalente da lista; se não houver, registra no histórico). Usa o token de quem mudou.
+- Mudou na task → muda aqui (webhook ou "Sincronizar status").
+
+## v1.8.7: quem moveu e responsável espelhados
+- Mudou o status da task no ClickUp → o bug muda aqui, o histórico mostra o status e **quem moveu** ("movido no ClickUp por Fulano"). Se a pessoa tiver usuário no QA Manager com o **mesmo e-mail** (ou mesmo nome), a mudança aparece no nome dela.
+- Atribuiu alguém à task → vira o **responsável** do bug (casando pelo e-mail/nome do usuário) e ele recebe notificação. Remover o responsável na task limpa aqui. Sem usuário correspondente, o histórico avisa para cadastrar com o mesmo e-mail.
+- "Sincronizar status" também atualiza o responsável.
+- **Importante:** quem já ligou o espelhamento deve **desligar e ligar de novo** (Opções do admin) para o ClickUp passar a avisar também as trocas de responsável.
+
+## v1.8.9: responsável travado + nome sem conta
+- Bug que está no ClickUp: o campo Responsável é definido lá; aqui fica só leitura ("🔗 definido no ClickUp") e editar o bug não o troca.
+- Se o dev atribuído no ClickUp ainda não tem usuário no QA Manager (e-mail/nome iguais), o **nome dele do ClickUp aparece mesmo assim** (lista e tela do bug); quando o usuário for cadastrado e a task for sincronizada, passa a ser o usuário de verdade. Coluna nova `bugs.clickup_assignee` criada sozinha.
+
+## v1.8.11: novo status "Em revisão"
+Bug com a correção feita e aguardando o QA conferir (o robô viu o teste passar no reteste, ou a task está em "revisão/teste/homologação" no ClickUp). Conta como ativo, tem card próprio e entra nos dashboards. Fluxo: Aberto → Em andamento → **Em revisão** → Corrigido/Fechado. Usa o Autopilot v28.21 (envia IN_REVIEW como "Em revisão").
+
+## v1.8.12: tag a-confirmar
+Bug do Autopilot marcado "[A CONFIRMAR]" (caso sugerido pela IA, teste duvidoso ou cenário que só abre a tela) vai ao ClickUp com a tag `a-confirmar`.
+
+## v1.8.13: importar do ClickUp
+Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
+- **⬇ Importar do ClickUp** (botão na tela de Bugs, para quem edita): traz as tasks abertas da lista que ainda não são bugs, no projeto selecionado no topo.
+- **Automático** (Opções do admin → "Importar automaticamente…"): cada task nova da lista vira bug no projeto escolhido. **Desligue e ligue de novo o espelhamento** para o ClickUp passar a avisar as tasks novas.
+- Campos: título = nome da task; descrição = texto da task + "Importado do ClickUp, criado por Fulano"; severidade/prioridade pela prioridade do ClickUp (urgente→crítica, alta→alta, normal→média, baixa→baixa); status pelo status da task; responsável pelo e-mail/nome (ou só o nome do ClickUp se não tiver conta); link da task no Tracker. Daí em diante o espelhamento de status e responsável funciona como nos outros bugs.
+- Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
+- O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
+
+## v1.8.21: filtro "Criado por"
+- Novo filtro na lista de Bugs para ver só os reports de uma pessoa (a lista vem dos autores existentes; "(sem autor)" mostra os que não têm). Entra no botão "Limpar".
+
+## v1.8.20: lista vazia em "Página 2 de 1"
+- Correção: ao clicar num cartão (Abertos, etc.) estando numa página adiante, a lista ficava vazia ("Página 2 de 1"). Agora volta à página 1 e a página nunca passa do total.
+
+## v1.8.19: lista de bugs completa e origem visível
+- Correção: com "Todos os ciclos" a lista mostrava só bugs ligados a algum ciclo, então os importados do ClickUp ficavam escondidos (11 de 48). Agora mostra todos. "Sem vínculo com ciclo" continua separando os sem ciclo.
+- Correção: o seletor de itens por página (10/25/50/Todos) não tinha efeito; a paginação sempre usava 10.
+- Novo: bugs importados do ClickUp ganham o selo "⬇ importado" na coluna Tracker e o filtro "Origem" (importados do ClickUp / criados aqui).
+
+## v1.8.18: "Sincronizar status" mostra o que encontrou
+- A mensagem agora lista os status que vieram do ClickUp com a contagem (ex.: IN REVIEW (2)), quantas tasks não puderam ser lidas e quantos bugs já fechados aqui não são conferidos. Serve para achar por que um cartão continua zerado.
+
+## v1.8.17: vínculo do bug com o caso de teste no ciclo
+- Antes: o bug marcava como "falhou" o caso em TODOS os ciclos ativos e sobrescrevia bug já vinculado. Agora liga só um ciclo: o escolhido no novo campo "No ciclo" do formulário ou, sem escolha, o ciclo ativo mais recente que tem o caso.
+- Nunca troca um bug já vinculado; sem escolher ciclo, também não mexe em execução que passou.
+- Editar o bug e escolher/trocar o caso de teste também vincula.
+
+## v1.8.16: status do ClickUp em inglês e português
+
+- Correção: "Sincronizar status" deixava "Em revisão" zerado. O sistema não reconhecia nomes em inglês (PENDING, BLOCKED, FINISHED) e o tipo do status podia sobrepor o nome (IN REVIEW).
+- Agora o nome é lido sem acento/caixa e vale EN + PT: BACKLOG/PENDING/BLOCKED → aberto; EM PROGRESSO → em andamento; IN REVIEW / EM REVISÃO → em revisão; COMPLETED → corrigido; FINISHED → fechado.
+- Ao enviar status para o ClickUp, evita escolher BLOCKED/PENDING para "aberto".
+
+## v1.8.15: relatórios mais seguros e legíveis
+- Relatório de Defeitos: a coluna Descrição agora mantém as quebras de linha (RESUMO, PASSOS, MEDIÇÕES DA TELA aparecem em linhas separadas) e ficou um pouco mais larga.
+- Todo texto que vem de fora (título, descrição, módulo, versão, criado por, ambiente, casos de teste) é escapado antes de entrar no HTML dos relatórios (Defeitos, Qualidade, Regressão, Notas de versão, Risco, Status, Técnico, Cobertura). Antes, um valor com `<` ou código HTML vindo do sistema testado podia quebrar o relatório ou executar script. Links do tracker só aceitam http/https.
+- `npm run check:reports` (pasta frontend) confere isso com um bug de teste malicioso.
+
+## v1.8.14: paginação compacta
+Listas com muitas páginas (ex.: 36) mostram `1 … 4 5 [6] 7 8 … 36` em vez de uma fileira com todos os números, que estourava a largura e empurrava a tela (o menu lateral cobria as colunas). A área principal também não cresce mais além da janela.
