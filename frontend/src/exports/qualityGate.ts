@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,applyExportFilters,SVL,filterLabel,openReport } from "./shared";
+import { fetchData,fetchDashboard,applyExportFilters,SVL,filterLabel,openReport,esc } from "./shared";
 
 export async function exportExecutive(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -143,9 +143,9 @@ export async function exportExecutive(projectName, projectId, filters) {
         <tbody>
           ${urgentBugs.map(b => `<tr>
             <td style="color:#64748B">${b.id}</td>
-            <td style="font-weight:500">${b.title}</td>
-            <td>${b.module||"—"}</td>
-            <td>${b.version||"—"}</td>
+            <td style="font-weight:500">${esc(b.title)}</td>
+            <td>${esc(b.module||"—")}</td>
+            <td>${esc(b.version||"—")}</td>
             <td><span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span></td>
           </tr>`).join("")}
         </tbody>

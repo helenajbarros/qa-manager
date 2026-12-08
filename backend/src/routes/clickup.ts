@@ -21,6 +21,7 @@ export const clickupWebhook = [
         const hist = items.find((h: any) => h.field === "status");
         await svc.mirrorTask(String(p.task_id), hist?.after || undefined, null, hist?.user);
       }
+      if (p.event === "taskCreated" && p.task_id) await svc.importFromWebhook(String(p.task_id));
       if (p.event === "taskAssigneeUpdated" && p.task_id) {
         for (const h of items) {
           if (h.field === "assignee_add") await svc.mirrorAssignee(String(p.task_id), { add: h.after }, h.user);
@@ -43,9 +44,10 @@ router.delete("/my-token", authenticate, requireEditor, async (req, res) => {
 });
 router.put("/config", authenticate, requireAdmin, async (req, res) => {
   try {
-    const { token, list, auto_send } = req.body || {};
+    const { token, list, auto_send, import_on, import_project_id } = req.body || {};
     if (token) await svc.saveToken(String(token));
     if (typeof auto_send === "boolean") await svc.setAutoSend(auto_send);
+    if (typeof import_on === "boolean") await svc.setImport(import_on, Number(import_project_id) || undefined);
     if (list?.id) await svc.saveList(list);
     ok(res, await svc.status(uid(req)));
   } catch (e) { fail(res, e); }
@@ -65,6 +67,13 @@ router.post("/send", authenticate, requireEditor, async (req, res) => {
     const ids = Array.isArray(req.body?.bug_ids) ? req.body.bug_ids.map(Number).filter(Number.isFinite) : [];
     if (!ids.length) return fail(res, "Escolha pelo menos um bug.");
     ok(res, await svc.sendBugs(ids, (req as AuthRequest).user?.id));
+  } catch (e) { fail(res, e); }
+});
+router.post("/import", authenticate, requireEditor, async (req, res) => {
+  try {
+    const pid = Number(req.body?.project_id);
+    if (!pid) return fail(res, "Escolha o projeto de destino.");
+    ok(res, await svc.importList(pid, uid(req)));
   } catch (e) { fail(res, e); }
 });
 router.post("/sync", authenticate, requireEditor, async (req, res) => {

@@ -33,7 +33,7 @@ export function dec(stored?: string | null): string {
   } catch { return ""; }
 }
 
-export interface Cfg { tokenEnc?: string; listId?: string; listName?: string; listPath?: string; teamId?: string; webhookId?: string; webhookSecretEnc?: string; webhookUrl?: string; autoSend?: boolean }
+export interface Cfg { tokenEnc?: string; listId?: string; listName?: string; listPath?: string; teamId?: string; webhookId?: string; webhookSecretEnc?: string; webhookUrl?: string; autoSend?: boolean; importOn?: boolean; importProjectId?: number }
 
 export async function loadCfg(): Promise<Cfg> {
   const r = await query<{ value: string }>("SELECT value FROM app_settings WHERE key=$1", [KEY]);
@@ -47,7 +47,7 @@ export async function saveCfg(cfg: Cfg): Promise<void> {
 }
 export async function status(userId?: number | null) {
   const c = await loadCfg();
-  return { hasMyToken: !!(await userToken(userId)), hasToken: !!c.tokenEnc, listId: c.listId || null, listName: c.listName || null, listPath: c.listPath || null, mirrorOn: !!c.webhookId, autoSend: !!c.autoSend };
+  return { hasMyToken: !!(await userToken(userId)), hasToken: !!c.tokenEnc, listId: c.listId || null, listName: c.listName || null, listPath: c.listPath || null, mirrorOn: !!c.webhookId, autoSend: !!c.autoSend, importOn: !!c.importOn, importProjectId: c.importProjectId || null };
 }
 
 async function call(token: string, method: string, path: string, body?: unknown): Promise<any> {
@@ -105,6 +105,10 @@ export async function saveToken(t: string): Promise<void> {
 export async function saveList(l: { id: string; name: string; path: string; teamId: string }): Promise<void> {
   await saveCfg({ ...(await loadCfg()), listId: String(l.id).replace(/\D/g, ""), listName: String(l.name).slice(0, 120), listPath: String(l.path).slice(0, 240), teamId: String(l.teamId).replace(/\D/g, "") });
 }
+export async function setImport(on: boolean, projectId?: number): Promise<void> {
+  const c = await loadCfg();
+  await saveCfg({ ...c, importOn: !!on, importProjectId: on ? Number(projectId || c.importProjectId) || undefined : c.importProjectId });
+}
 export async function setAutoSend(on: boolean): Promise<void> {
   await saveCfg({ ...(await loadCfg()), autoSend: !!on });
 }
@@ -132,7 +136,7 @@ const PRIORITY: Record<string, number> = { critical: 1, high: 2, medium: 3, low:
 
 export function buildTask(b: any): { name: string; markdown_description: string; priority: number; tags: string[] } {
   const sec = (h: string, v?: string | null) => (v && String(v).trim() ? `## ${h}\n${String(v).trim()}\n\n` : "");
-  const tags = [...new Set(["qa-manager", "bug", String(b.severity || "").toLowerCase(), b.module_name ? String(b.module_name).toLowerCase().replace(/\s+/g, "-") : ""].filter(Boolean))];
+  const tags = [...new Set(["qa-manager", "bug", String(b.severity || "").toLowerCase(), b.module_name ? String(b.module_name).toLowerCase().replace(/\s+/g, "-") : "", /\[A CONFIRMAR\]/i.test(String(b.title || "")) ? "a-confirmar" : ""].filter(Boolean))];
   const ctx = [b.module_name && `Módulo: ${b.module_name}`, b.environment_name || b.environment ? `Ambiente: ${b.environment_name || b.environment}` : "", b.version && `Versão: ${b.version}`, b.os && `SO: ${b.os}`, b.browser && `Navegador: ${b.browser}`, b.test_case_title && `Caso de teste: ${b.test_case_title}`].filter(Boolean).join(" · ");
   const md =
     `**Severidade:** ${b.severity || "-"} · **Prioridade:** ${b.priority || "-"}${ctx ? `\n\n${ctx}` : ""}\n\n` +
@@ -172,7 +176,10 @@ async function attachFiles(t: string, taskId: string, files: any[]): Promise<num
 /** Status do bug (QA Manager) → nome de status que existe na lista do ClickUp (cada lista tem os seus). */
 export function pickClickupStatus(target: "open" | "in_progress" | "in_review" | "fixed" | "closed", listStatuses: { status: string; type?: string }[]): string | null {
   const cands = (listStatuses || []).filter((x) => mapStatus(x) === target);
-  return cands[0]?.status || null;
+  // entre vários equivalentes, evita os "parados" (blocked/pending/on hold) e prefere o tipo certo
+  const weak = (x: { status: string }) => /block|bloque|impedid|hold|pausad|pend/i.test(x.status) ? 1 : 0;
+  const sorted = cands.map((x, i) => ({ x, i })).sort((a, b) => weak(a.x) - weak(b.x) || a.i - b.i);
+  return sorted[0]?.x.status || null;
 }
 
 /** QA Manager → ClickUp: quando o status do bug muda aqui, muda também na task. Quem fez a mudança precisa ter token (ou o admin ter). */
@@ -227,15 +234,23 @@ export async function sendBugs(ids: number[], userId?: number): Promise<SendResu
 export function mapStatus(s: { status?: string; type?: string } | undefined | null): "open" | "in_progress" | "in_review" | "fixed" | "closed" | null {
   if (!s) return null;
   const type = String(s.type || "").toLowerCase();
-  const name = String(s.status || "").toLowerCase();
+  // normaliza: minúsculas, sem acento, sem pontuação/underscore (ex.: "EM REVISÃO" -> "em revisao")
+  const name = String(s.status || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[_\-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // o NOME vence o tipo quando é inequívoco (ex.: "IN REVIEW" com tipo custom/open)
+  if (/review|revis|\bqa\b|test|homolog|valida|reteste|aguardando|verific/.test(name)) return "in_review";
+  if (/andamento|progres|doing|desenvolv|fazendo|working/.test(name)) return "in_progress";
+  if (/fechad|closed|finished|finalizad|cancel|encerrad/.test(name)) return "closed";
+  if (/conclu|complete|done|resolv|corrig|pronto|entregue|fixed/.test(name)) return "fixed";
+  if (/to do|todo|a fazer|aberto|open|backlog|novo|new|pendente|pending|blocked|bloquead|impedid|on hold|pausad/.test(name)) return "open";
   if (type === "closed") return "closed";
-  if (type === "done") return /fechad|closed|cancel/.test(name) ? "closed" : "fixed";
+  if (type === "done") return "fixed";
   if (type === "open") return "open";
-  if (/review|revis|test|homolog|valida|reteste|aguardando/.test(name)) return "in_review";
-  if (/andamento|progress|doing|desenvolv|fazendo/.test(name)) return "in_progress";
-  if (/conclu|complete|done|resolv|corrig|pronto|entregue/.test(name)) return "fixed";
-  if (/fechad|closed|cancel/.test(name)) return "closed";
-  if (/to do|a fazer|aberto|open|backlog|novo|pendente/.test(name)) return "open";
   return null;
 }
 
@@ -309,6 +324,63 @@ export async function mirrorAssignee(taskId: string, change: { add?: CuUser; rem
   return { id: bug.id, to: names };
 }
 
+
+const SEV_BY_PRIORITY: Record<number, string> = { 1: "critical", 2: "high", 3: "medium", 4: "low" };
+/** Task criada direto no ClickUp → bug no QA Manager. Pula o que já está ligado a um bug e o que o próprio QA Manager enviou (tag qa-manager). */
+export async function importTask(task: any, projectId: number): Promise<{ id: number; title: string } | null> {
+  if (!task?.id || !projectId) return null;
+  const tags: string[] = (task.tags || []).map((t: any) => String(t.name || t).toLowerCase());
+  if (tags.includes("qa-manager")) return null; // saiu daqui: o link já está no bug (ou vai estar em instantes)
+  const url = String(task.url || `https://app.clickup.com/t/${task.id}`);
+  const exists = await query<any>("SELECT id FROM bugs WHERE tracker_url LIKE $1", [`%/t/${task.id}%`]);
+  if (exists.length) return null;
+  const prio = Number(task.priority?.id ?? task.priority?.orderindex) || 3;
+  const sev = SEV_BY_PRIORITY[prio] || "medium";
+  const creator = who(task.creator);
+  const body = String(task.markdown_description || task.text_content || task.description || "").trim();
+  const description = `${body ? body + "\n\n" : ""}_Importado do ClickUp${creator ? `, criado por ${creator}` : ""}._`.slice(0, 15000);
+  const list: CuUser[] = (task.assignees || []).map((a: any) => ({ id: a.id, username: a.username, email: a.email }));
+  let qm: { id: number; name: string } | null = null;
+  for (const a of list) { qm = await findQmUser(a); if (qm) break; }
+  const status = mapStatus(task.status) || "open";
+  const bug: any = await bugs.create({
+    title: String(task.name || "Task do ClickUp").slice(0, 250), description, tracker_url: url,
+    severity: sev, priority: sev, status, project_id: projectId, assigned_to_id: qm?.id || null,
+    created_by_id: (await findQmUser(task.creator))?.id || null,
+  });
+  if (!qm && list.length) await execute("UPDATE bugs SET clickup_assignee=$1 WHERE id=$2", [list.map(who).filter(Boolean).join(", ").slice(0, 200), bug.id]);
+  await bugs.logActivity(bug.id, null, "importado do ClickUp", creator ? `criado por ${creator}` : url);
+  return { id: bug.id, title: String(task.name || "") };
+}
+
+/** "Importar agora": traz as tasks abertas da lista configurada que ainda não são bugs. */
+export async function importList(projectId: number, userId?: number | null): Promise<{ checked: number; imported: { id: number; title: string }[]; skipped: number }> {
+  const cfg = await loadCfg();
+  if (!cfg.listId) throw new Error("O admin precisa escolher a lista (board) do ClickUp primeiro.");
+  const t = await token(userId);
+  const out = { checked: 0, imported: [] as { id: number; title: string }[], skipped: 0 };
+  for (let page = 0; page < 5; page++) {
+    const r = await call(t, "GET", `/list/${cfg.listId}/task?archived=false&include_closed=false&include_markdown_description=true&page=${page}`);
+    const tasks: any[] = r.tasks || [];
+    for (const task of tasks) {
+      out.checked++;
+      const b = await importTask(task, projectId);
+      if (b) out.imported.push(b); else out.skipped++;
+    }
+    if (tasks.length < 100) break;
+  }
+  return out;
+}
+
+/** Webhook taskCreated: busca a task e importa para o projeto configurado. */
+export async function importFromWebhook(taskId: string): Promise<{ id: number; title: string } | null> {
+  const cfg = await loadCfg();
+  if (!cfg.importOn || !cfg.importProjectId) return null;
+  const task = await call(await token(null), "GET", `/task/${taskId}?include_markdown_description=true`);
+  if (String(task.list?.id) !== String(cfg.listId)) return null;
+  return importTask(task, cfg.importProjectId);
+}
+
 /** "Sincronizar agora": confere no ClickUp os bugs que já foram para lá e ainda não estão fechados. */
 export async function syncAll(projectId?: number, userId?: number | null): Promise<{ checked: number; changed: { id: number; from: string; to: string; clickup: string }[]; assignees: { id: number; to: string | null }[]; unmapped: string[]; failed: number }> {
   const t = await token(userId);
@@ -346,7 +418,9 @@ export async function enableMirror(publicBase: string, userId?: number | null): 
   const url = `${publicBase.replace(/\/$/, "")}/api/integrations/clickup/webhook`;
   if (!/^https:\/\//i.test(url)) throw new Error("O ClickUp só aceita endereço https. Use o servidor publicado (ex.: Render), não localhost.");
   if (cfg.webhookId) { try { await call(t, "DELETE", `/webhook/${cfg.webhookId}`); } catch { /* já não existia */ } }
-  const w = await call(t, "POST", `/team/${cfg.teamId}/webhook`, { endpoint: url, events: ["taskStatusUpdated", "taskAssigneeUpdated"], list_id: Number(cfg.listId) });
+  const w = await call(t, "POST", `/team/${cfg.teamId}/webhook`, { endpoint: url, events: ["taskStatusUpdated", "taskAssigneeUpdated", "taskCreated"], list_id: Number(cfg.listId) });
+  // o webhook chega sem usuário logado: guarda o token de quem ligou como token de integração (só cifrado, nunca volta para a tela)
+  if (!cfg.tokenEnc) cfg.tokenEnc = enc(t);
   await saveCfg({ ...cfg, webhookId: String(w.id || w.webhook?.id), webhookSecretEnc: enc(String(w.webhook?.secret || "")), webhookUrl: url });
   return { url };
 }

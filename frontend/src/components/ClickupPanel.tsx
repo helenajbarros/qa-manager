@@ -40,6 +40,14 @@ export default function ClickupPanel({ bugs, selected, setSelected, projectId, i
       return `${r.sent.length} task(s) criada(s) no ClickUp${r.sent.reduce((a, x) => a + (x.attached || 0), 0) ? ` (com ${r.sent.reduce((a, x) => a + (x.attached || 0), 0)} anexo(s))` : ""}${r.skipped.length ? `, ${r.skipped.length} já estavam lá` : ""}${r.failed.length ? `. Falhou: ${r.failed.slice(0, 2).map((f) => f.error).join("; ")}` : "."}`;
     });
   };
+  const importNow = () => {
+    if (!projectId) { setMsg({ ok: false, text: "Escolha um projeto no topo para importar." }); return; }
+    run("import", async () => {
+      const r = await clickupApi.importNow(projectId);
+      if (r.imported.length) onChanged();
+      return r.imported.length ? `${r.imported.length} task(s) do ClickUp virou(ram) bug: ${r.imported.slice(0, 3).map((b) => `#${b.id}`).join(", ")}${r.imported.length > 3 ? "…" : ""}. ${r.skipped} já existiam ou foram enviadas daqui.` : `Nada novo: ${r.checked} task(s) conferida(s), todas já são bugs ou saíram do QA Manager.`;
+    });
+  };
   const sync = () => run("sync", async () => {
     const r = await clickupApi.sync(projectId);
     if (r.changed.length || r.assignees?.length) onChanged();
@@ -59,6 +67,7 @@ export default function ClickupPanel({ bugs, selected, setSelected, projectId, i
             {canSend && <button className="btn btn-sm" onClick={() => setSelected(new Set(pending.map((b) => b.id)))}>marcar todos desta tela ({pending.length})</button>}
             {count > 0 && <button className="btn btn-sm" onClick={() => setSelected(new Set())}>limpar</button>}
             {canSend && <button className="btn btn-primary btn-sm" disabled={!!busy || !count} onClick={send}>{busy === "send" ? "Enviando…" : "Enviar ao ClickUp como task"}</button>}
+            {canSend && <button className="btn btn-sm" disabled={!!busy} onClick={importNow} title="Traz como bug as tasks criadas direto no ClickUp, nesta lista">{busy === "import" ? "Importando…" : "⬇ Importar do ClickUp"}</button>}
             {canSend && <button className="btn btn-sm" disabled={!!busy} onClick={sync} title="Confere no ClickUp se o status das tasks mudou e atualiza aqui">{busy === "sync" ? "Sincronizando…" : "↻ Sincronizar status"}</button>}
             <span style={{ color: st.mirrorOn ? "var(--success)" : "var(--text-muted)", fontSize: 12 }}>{st.mirrorOn ? "● espelhamento automático ligado" : "espelhamento automático desligado"}</span>
           </>
@@ -83,6 +92,10 @@ export default function ClickupPanel({ bugs, selected, setSelected, projectId, i
           )}
           {isAdmin && configured && <button className="btn btn-sm" style={{ justifySelf: "start" }} onClick={() => setAdminOpen(!adminOpen)}>{adminOpen ? "▾" : "▸"} Opções do admin (espelhamento, envio automático, remover geral)</button>}
           {isAdmin && adminOpen && (<div style={{ display: "grid", gap: 10 }}>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, cursor: "pointer" }}>
+              <input type="checkbox" checked={!!st.importOn} disabled={!!busy || !projectId} onChange={(e) => run("importon", async () => { setSt(await clickupApi.setImport(e.target.checked, projectId)); return e.target.checked ? "Tasks novas criadas no ClickUp (nesta lista) viram bugs neste projeto automaticamente. Desligue e ligue de novo o espelhamento para o ClickUp avisar as tasks novas." : "Importação automática desligada."; })} />
+              Importar automaticamente as tasks criadas direto no ClickUp como bugs deste projeto
+            </label>
           {isAdmin && configured && (
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <span style={{ fontSize: 12 }}>Quando a task mudar de status ou de responsável no ClickUp, o bug muda aqui (e o histórico mostra quem moveu):</span>

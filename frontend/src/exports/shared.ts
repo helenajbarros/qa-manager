@@ -247,3 +247,20 @@ export function filterLabel(filters) {
   if (filters.status) parts.push(`Status: ${SL[filters.status]||filters.status}`);
   return parts.length ? `Filtros: ${parts.join(" | ")}` : "";
 }
+
+
+/** Escapa texto que vem de fora (título, descrição, módulo…) antes de entrar em HTML de relatório: evita quebrar o layout e script injetado. */
+export function esc(v: unknown): string {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+}
+
+/** Igual a `esc`, mas mantém as quebras de linha (viram <br>). */
+export function escBr(v: unknown): string {
+  return esc(v).replace(/\r?\n/g, "<br>");
+}
+
+/** Só aceita http/https em links; qualquer outra coisa (javascript:, data:) vira vazio. */
+export function safeUrl(u: unknown): string {
+  const t = String(u ?? "").trim();
+  return /^https?:\/\//i.test(t) ? esc(t) : "";
+}

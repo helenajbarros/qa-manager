@@ -1,3 +1,4 @@
+import { pageWindow } from "../utils/pagination";
 import { useState, useEffect, ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAsync } from "../hooks/useAsync.js";
@@ -46,15 +47,15 @@ const PAGE_SIZE    = 10;
 function Pagination({ page, totalPages, total, onChange, label="item(s)" }) {
   if (totalPages <= 1) return null;
   return (
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,
       padding:"12px 0 0",fontSize:12,color:"var(--text-muted)"}}>
       <span>{total} {label} — Página {page} de {totalPages}</span>
-      <div style={{display:"flex",gap:4}}>
+      <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
         <button onClick={()=>onChange(Math.max(1,page-1))} disabled={page===1}
           style={{padding:"3px 10px",borderRadius:6,border:"1px solid var(--border)",
             background:"none",cursor:page===1?"not-allowed":"pointer",
             color:page===1?"var(--text-muted)":"var(--text)",fontSize:12}}>← Anterior</button>
-        {Array.from({length:totalPages},(_,i)=>i+1).map(p=>(
+        {pageWindow(page,totalPages).map((p,idx)=>p==="…"?<span key={"e"+idx} style={{padding:"0 4px",alignSelf:"center"}}>…</span>:(
           <button key={p} onClick={()=>onChange(p)}
             style={{padding:"3px 8px",borderRadius:6,border:"1px solid var(--border)",
               background:p===page?"var(--accent)":"none",

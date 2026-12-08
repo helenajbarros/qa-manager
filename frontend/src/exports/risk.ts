@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,PL,SL,SVL,envLabel,openReport } from "./shared";
+import { fetchData,fetchDashboard,PL,SL,SVL,envLabel,openReport,esc } from "./shared";
 
 export async function exportRiskReport(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -113,7 +113,7 @@ export async function exportRiskReport(projectName, projectId, filters) {
 
   <h2>Bugs Críticos e Altos em Aberto</h2>
   ${(criticalOpen.length+highOpen.length) ? table(["#","Título","Módulo","Severidade","Status","Ambiente"], [...criticalOpen,...highOpen].map(b => [
-    b.id, b.title, b.module||"—", `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`, SL[b.status]||b.status, envLabel(b.environment)
+    b.id, esc(b.title), esc(b.module||"—"), `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`, SL[b.status]||b.status, envLabel(b.environment)
   ])) : `<p style="color:#10B981">✅ Nenhum bug crítico ou alto em aberto.</p>`}
 
   <h2>Módulos com Cobertura Abaixo de 50%</h2>
@@ -123,7 +123,7 @@ export async function exportRiskReport(projectName, projectId, filters) {
 
   <h2>Casos Nunca Testados${untested.length ? ` (${untested.length})` : ""}</h2>
   ${untested.length ? table(["#","Título","Módulo","Prioridade"], untested.slice(0,50).map(tc => [
-    tc.id, tc.title, tc.module||"—", PL[tc.priority]||tc.priority||"—"
+    tc.id, esc(tc.title), esc(tc.module||"—"), PL[tc.priority]||tc.priority||"—"
   ])) : `<p style="color:#10B981">✅ Todos os casos já foram testados ao menos uma vez.</p>`}
   ${untested.length > 50 ? `<p style="font-size:12px;color:#94A3B8">+ ${untested.length-50} outro(s) caso(s) não exibido(s) — veja o Relatório de Cobertura completo.</p>` : ""}
 </div>

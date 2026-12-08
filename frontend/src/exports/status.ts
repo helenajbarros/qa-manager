@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,SVL,openReport } from "./shared";
+import { fetchData,fetchDashboard,SVL,openReport,esc } from "./shared";
 
 export async function exportStatusReport(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -47,7 +47,7 @@ export async function exportStatusReport(projectName, projectId, filters) {
 
   function bugList(list, emptyMsg) {
     if (!list.length) return `<p style="color:#999;font-size:13px">${emptyMsg}</p>`;
-    return `<ul class="bug-list">${list.slice(0,15).map(b=>`<li><b>#${b.id}</b> ${b.title} <span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span> <span style="color:#94A3B8">— ${b.module||"—"}</span></li>`).join("")}</ul>${list.length>15?`<p style="font-size:12px;color:#94A3B8">+ ${list.length-15} outro(s)</p>`:""}`;
+    return `<ul class="bug-list">${list.slice(0,15).map(b=>`<li><b>#${b.id}</b> ${esc(b.title)} <span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span> <span style="color:#94A3B8">— ${esc(b.module||"—")}</span></li>`).join("")}</ul>${list.length>15?`<p style="font-size:12px;color:#94A3B8">+ ${list.length-15} outro(s)</p>`:""}`;
   }
 
   const html = `<!DOCTYPE html>

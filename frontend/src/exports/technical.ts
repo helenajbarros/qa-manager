@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,applyExportFilters,SL,SVL,envLabel,filterLabel,openReport } from "./shared";
+import { fetchData,fetchDashboard,applyExportFilters,SL,SVL,envLabel,filterLabel,openReport,esc } from "./shared";
 
 export async function exportHTML(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -265,7 +265,7 @@ ${fLabel?`<div class="filter-badge">🔍 ${fLabel}</div>`:""}
   })()}
   ${data.bugs.length > 0 ? `<h2>Bugs</h2>
   ${table(["#","Título","Módulo","Versão","Severidade","Status","Criado por","Tracker"],
-    data.bugs.map(b=>[b.id,b.title,b.module||"—",b.version||"—","<span class=\"badge badge-"+b.severity+"\">"+( SVL[b.severity]||b.severity)+"</span>","<span class=\"badge badge-"+b.status+"\">"+( SL[b.status]||b.status)+"</span>",b.created_by||"—",b.tracker_url?"<a href=\""+b.tracker_url+"\" target=\"_blank\">Ver</a>":"—"]))}`  : ""}
+    data.bugs.map(b=>[b.id,esc(b.title),esc(b.module||"—"),esc(b.version||"—"),"<span class=\"badge badge-"+b.severity+"\">"+( SVL[b.severity]||b.severity)+"</span>","<span class=\"badge badge-"+b.status+"\">"+( SL[b.status]||b.status)+"</span>",b.created_by||"—",b.tracker_url?"<a href=\""+b.tracker_url+"\" target=\"_blank\">Ver</a>":"—"]))}`  : ""}
   ${effectiveNoCycle ? (finalMods.filter(m=>(m.total_bugs||0)>0).length > 0 ? `<h2>Bugs por Módulo</h2>
   ${table(["Módulo","Casos","Total Bugs","Abertos","Corrigidos"],
     finalMods.filter(m=>(m.total_bugs||0)>0).map(m=>[m.name,m.total_cases||0,m.total_bugs||0,"<span class=\"red\">"+(m.open_bugs||0)+"</span>","<span class=\"green\">"+(m.fixed_bugs||0)+"</span>"]))}` : "") :

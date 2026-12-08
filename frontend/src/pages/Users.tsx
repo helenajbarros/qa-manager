@@ -1,3 +1,4 @@
+import { pageWindow } from "../utils/pagination";
 import { useState, useEffect, useCallback, useRef, ChangeEvent } from "react";
 import { usersApi, projectsApi } from "../services/resources.js";
 import { useProject } from "../context/ProjectContext.js";
@@ -53,7 +54,7 @@ function UsersPagination({ page, totalPages, total, onChange }: PaginationProps)
           style={{padding:"3px 10px",borderRadius:6,border:"1px solid var(--border)",
             background:"none",cursor:page===1?"not-allowed":"pointer",
             color:page===1?"var(--text-muted)":"var(--text)",fontSize:12}}>← Anterior</button>
-        {Array.from({length:totalPages},(_,i)=>i+1).map(p=>(
+        {pageWindow(page,totalPages).map((p,idx)=>p==="…"?<span key={"e"+idx} style={{padding:"0 4px",alignSelf:"center"}}>…</span>:(
           <button key={p} onClick={()=>onChange(p)}
             style={{padding:"3px 8px",borderRadius:6,border:"1px solid var(--border)",
               background:p===page?"var(--accent)":"none",

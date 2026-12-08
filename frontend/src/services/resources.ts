@@ -144,7 +144,7 @@ export const backupApi = {
     }).then(r => r.json()).then(j => j.data ?? j);
   },
 };
-export interface ClickupStatus { hasMyToken: boolean; hasToken: boolean; listId: string | null; listName: string | null; listPath: string | null; mirrorOn: boolean; autoSend: boolean }
+export interface ClickupStatus { hasMyToken: boolean; hasToken: boolean; listId: string | null; listName: string | null; listPath: string | null; mirrorOn: boolean; autoSend: boolean; importOn?: boolean; importProjectId?: number | null }
 export interface ClickupList { id: string; name: string; path: string; teamId: string }
 export interface ClickupSendResult { sent: { id: number; title: string; url: string; attached?: number }[]; skipped: { id: number; title: string; reason: string }[]; failed: { id: number; title: string; error: string }[] }
 export interface ClickupSyncResult { assignees?: { id: number; to: string | null }[]; checked: number; changed: { id: number; from: string; to: string; clickup: string }[]; unmapped: string[]; failed: number }
@@ -158,5 +158,7 @@ export const clickupApi = {
   lists: ()                          => api.get<ClickupList[]>("/integrations/clickup/lists"),
   mirror: (on: boolean)              => api.post<{ mirrorOn: boolean; url?: string }>("/integrations/clickup/mirror", { on }),
   send: (bug_ids: number[])          => api.post<ClickupSendResult>("/integrations/clickup/send", { bug_ids }),
+  importNow: (project_id: number)    => api.post<{ checked: number; imported: { id: number; title: string }[]; skipped: number }>("/integrations/clickup/import", { project_id }),
+  setImport: (on: boolean, project_id?: number) => api.put<ClickupStatus>("/integrations/clickup/config", { import_on: on, import_project_id: project_id }),
   sync: (project_id?: number)        => api.post<ClickupSyncResult>("/integrations/clickup/sync", { project_id }),
 };

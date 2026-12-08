@@ -1,3 +1,4 @@
+import { pageWindow } from "../utils/pagination";
 import { useState, useMemo, CSSProperties } from "react";
 import { useAsync }      from "../hooks/useAsync.js";
 import { dashboardApi, cyclesApi }  from "../services/resources.js";
@@ -195,17 +196,17 @@ function ExpandableTable({ title, id, headers, rows, renderRow, totalCount }) {
       </div>
       {/* Paginação */}
       {totalPages > 1 && (
-        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:8,
           padding:"10px 0 0", fontSize:12, color:"var(--text-muted)" }}>
           <span>Página {page} de {totalPages} ({rows?.length} itens)</span>
-          <div style={{ display:"flex", gap:4 }}>
+          <div style={{ display:"flex", gap:4, flexWrap:"wrap" }}>
             <button onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page===1}
               style={{ padding:"3px 10px", borderRadius:6, border:"1px solid var(--border)",
                 background:"none", cursor:page===1?"not-allowed":"pointer",
                 color:page===1?"var(--text-muted)":"var(--text)", fontSize:12 }}>
               ← Anterior
             </button>
-            {Array.from({length:totalPages},(_,i)=>i+1).map(p=>(
+            {pageWindow(page,totalPages).map((p,idx)=>p==="…"?<span key={"e"+idx} style={{padding:"0 4px",alignSelf:"center"}}>…</span>:(
               <button key={p} onClick={()=>setPage(p)}
                 style={{ padding:"3px 8px", borderRadius:6, border:"1px solid var(--border)",
                   background:p===page?"var(--accent)":"none",

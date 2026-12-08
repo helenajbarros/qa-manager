@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,SL,SVL,openReport } from "./shared";
+import { fetchData,fetchDashboard,SL,SVL,openReport,esc } from "./shared";
 
 export async function exportRegressionReport(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -133,13 +133,13 @@ ${!hasEnoughData ? `
   </div>
   <h2>Bugs Regressivos</h2>
   ${table(["#","Título","Módulo","Severidade","Status Atual"], regressions.map(b => [
-    b.id, b.title, b.module||"—", `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`, SL[b.status]||b.status
+    b.id, esc(b.title), esc(b.module||"—"), `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`, SL[b.status]||b.status
   ]))}` : `<p style="color:#10B981;padding:0 0 24px">✅ Nenhuma regressão detectada entre as duas versões (nenhum bug corrigido na versão anterior reapareceu na atual).</p>`}
 
   <h2>Bugs Novos na v${verNew}</h2>
   ${sNew.bugs.length ? table(["#","Título","Módulo","Severidade","Status"], sNew.bugs
     .sort((a,b)=>{const o={critical:0,high:1,medium:2,low:3};return (o[a.severity]??9)-(o[b.severity]??9);})
-    .map(b => [b.id, b.title, b.module||"—", `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`, SL[b.status]||b.status])
+    .map(b => [b.id, esc(b.title), esc(b.module||"—"), `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`, SL[b.status]||b.status])
   ) : `<p style="color:#999">Nenhum bug registrado com a versão v${verNew}.</p>`}
 `}
 </div>

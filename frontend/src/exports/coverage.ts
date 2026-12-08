@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,PL,fd,filterLabel,openReport } from "./shared";
+import { fetchData,fetchDashboard,PL,fd,filterLabel,openReport,esc } from "./shared";
 
 export async function exportCoverageReport(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -104,7 +104,7 @@ ${fLabel?`<div class="filter-badge">🔍 ${fLabel} — cobertura considera todo 
   <h2>Casos Nunca Testados${untested.length ? ` (${untested.length})` : ""}</h2>
   ${untested.length ? table(
     ["#","Título","Módulo","Prioridade","Responsável","Criado em"],
-    untested.map(tc => [tc.id, tc.title, tc.module||"—", PL[tc.priority]||tc.priority||"—", tc.assigned_to||"—", fd(tc.created_at)])
+    untested.map(tc => [tc.id, esc(tc.title), esc(tc.module||"—"), PL[tc.priority]||tc.priority||"—", esc(tc.assigned_to||"—"), fd(tc.created_at)])
   ) : `<p style="color:#10B981">✅ Todos os casos cadastrados já foram testados ao menos uma vez.</p>`}
 </div>
 <div class="no-print" style="text-align:center;padding:24px">

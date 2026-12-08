@@ -45,3 +45,33 @@ Cada usuário (editor ou acima) cola o próprio token pessoal em ⚙ ClickUp (Cl
 
 ## v1.8.11: novo status "Em revisão"
 Bug com a correção feita e aguardando o QA conferir (o robô viu o teste passar no reteste, ou a task está em "revisão/teste/homologação" no ClickUp). Conta como ativo, tem card próprio e entra nos dashboards. Fluxo: Aberto → Em andamento → **Em revisão** → Corrigido/Fechado. Usa o Autopilot v28.21 (envia IN_REVIEW como "Em revisão").
+
+## v1.8.12: tag a-confirmar
+Bug do Autopilot marcado "[A CONFIRMAR]" (caso sugerido pela IA, teste duvidoso ou cenário que só abre a tela) vai ao ClickUp com a tag `a-confirmar`.
+
+## v1.8.13: importar do ClickUp
+Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
+- **⬇ Importar do ClickUp** (botão na tela de Bugs, para quem edita): traz as tasks abertas da lista que ainda não são bugs, no projeto selecionado no topo.
+- **Automático** (Opções do admin → "Importar automaticamente…"): cada task nova da lista vira bug no projeto escolhido. **Desligue e ligue de novo o espelhamento** para o ClickUp passar a avisar as tasks novas.
+- Campos: título = nome da task; descrição = texto da task + "Importado do ClickUp, criado por Fulano"; severidade/prioridade pela prioridade do ClickUp (urgente→crítica, alta→alta, normal→média, baixa→baixa); status pelo status da task; responsável pelo e-mail/nome (ou só o nome do ClickUp se não tiver conta); link da task no Tracker. Daí em diante o espelhamento de status e responsável funciona como nos outros bugs.
+- Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
+- O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
+
+## v1.8.17: vínculo do bug com o caso de teste no ciclo
+- Antes: o bug marcava como "falhou" o caso em TODOS os ciclos ativos e sobrescrevia bug já vinculado. Agora liga só um ciclo: o escolhido no novo campo "No ciclo" do formulário ou, sem escolha, o ciclo ativo mais recente que tem o caso.
+- Nunca troca um bug já vinculado; sem escolher ciclo, também não mexe em execução que passou.
+- Editar o bug e escolher/trocar o caso de teste também vincula.
+
+## v1.8.16: status do ClickUp em inglês e português
+
+- Correção: "Sincronizar status" deixava "Em revisão" zerado. O sistema não reconhecia nomes em inglês (PENDING, BLOCKED, FINISHED) e o tipo do status podia sobrepor o nome (IN REVIEW).
+- Agora o nome é lido sem acento/caixa e vale EN + PT: BACKLOG/PENDING/BLOCKED → aberto; EM PROGRESSO → em andamento; IN REVIEW / EM REVISÃO → em revisão; COMPLETED → corrigido; FINISHED → fechado.
+- Ao enviar status para o ClickUp, evita escolher BLOCKED/PENDING para "aberto".
+
+## v1.8.15: relatórios mais seguros e legíveis
+- Relatório de Defeitos: a coluna Descrição agora mantém as quebras de linha (RESUMO, PASSOS, MEDIÇÕES DA TELA aparecem em linhas separadas) e ficou um pouco mais larga.
+- Todo texto que vem de fora (título, descrição, módulo, versão, criado por, ambiente, casos de teste) é escapado antes de entrar no HTML dos relatórios (Defeitos, Qualidade, Regressão, Notas de versão, Risco, Status, Técnico, Cobertura). Antes, um valor com `<` ou código HTML vindo do sistema testado podia quebrar o relatório ou executar script. Links do tracker só aceitam http/https.
+- `npm run check:reports` (pasta frontend) confere isso com um bug de teste malicioso.
+
+## v1.8.14: paginação compacta
+Listas com muitas páginas (ex.: 36) mostram `1 … 4 5 [6] 7 8 … 36` em vez de uma fileira com todos os números, que estourava a largura e empurrava a tela (o menu lateral cobria as colunas). A área principal também não cresce mais além da janela.

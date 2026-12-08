@@ -26,6 +26,10 @@ describe("ClickUp (QA Manager)", () => {
     expect(pickClickupStatus("closed", l)).toBe("fechado");
     expect(pickClickupStatus("fixed", [{ status: "to do", type: "open" }])).toBeNull();
   });
+  it("bug marcado A CONFIRMAR vai com a tag a-confirmar", () => {
+    expect(buildTask({ id: 1, title: "QA-AUTO [API] M — [A CONFIRMAR] x", severity: "high" }).tags).toContain("a-confirmar");
+    expect(buildTask({ id: 1, title: "QA-AUTO [API] M — x", severity: "high" }).tags).not.toContain("a-confirmar");
+  });
   it("mapeia status do ClickUp para o do bug", () => {
     expect(mapStatus({ status: "open", type: "open" })).toBe("open");
     expect(mapStatus({ status: "em andamento", type: "custom" })).toBe("in_progress");
@@ -143,5 +147,31 @@ describe("ClickUp (QA Manager)", () => {
     expect((await request(app).put("/api/integrations/clickup/config").set("Authorization", `Bearer ${tokenFor("editor")}`).send({ token: "pk_123456789012" })).status).toBe(403);
     expect((await request(app).post("/api/integrations/clickup/send").set("Authorization", `Bearer ${tokenFor("viewer")}`).send({ bug_ids: [1] })).status).toBe(403);
     expect((await request(app).get("/api/integrations/clickup/status")).status).toBe(401);
+  });
+});
+
+describe("importar task do ClickUp como bug", () => {
+  beforeEach(() => { mockQuery.mockReset(); mockExecute.mockReset(); });
+  it("task criada direto no ClickUp vira bug; as que saíram do QA Manager ou já existem são puladas", async () => {
+    const { importTask } = require("../src/services/clickupService");
+    let inserted: any[] = [];
+    mockQuery.mockImplementation(async (sql: string, p: any[]) => {
+      if (sql.includes("FROM bugs WHERE tracker_url")) return [];
+      if (sql.includes("INSERT INTO bugs")) { inserted = p; return [{ id: 77 }]; }
+      if (sql.includes("FROM bugs b") || sql.includes("FROM bugs WHERE id")) return [{ id: 77, title: "x" }];
+      return []; // nenhum usuário correspondente
+    });
+    const task = { id: "abc", name: "Erro ao salvar edital", url: "https://app.clickup.com/t/abc", priority: { id: "2" }, status: { status: "to do", type: "open" }, assignees: [{ id: 1, username: "Pedro Dev", email: "pedro@x.com" }], creator: { username: "Maria PO", email: "maria@x.com" }, tags: [], text_content: "Ao salvar dá erro" };
+    const r = await importTask(task, 3);
+    expect(r).toEqual({ id: 77, title: "Erro ao salvar edital" });
+    expect(inserted[0]).toBe("Erro ao salvar edital");
+    expect(inserted[3]).toBe("https://app.clickup.com/t/abc");
+    expect(inserted[4]).toBe("high"); // prioridade 2 = alta
+    expect(mockExecute).toHaveBeenCalledWith("UPDATE bugs SET clickup_assignee=$1 WHERE id=$2", ["Pedro Dev", 77]);
+    // enviada pelo próprio QA Manager (tag qa-manager): não importa de volta
+    expect(await importTask({ ...task, tags: [{ name: "qa-manager" }] }, 3)).toBeNull();
+    // já é bug
+    mockQuery.mockImplementation(async (sql: string) => (sql.includes("FROM bugs WHERE tracker_url") ? [{ id: 1 }] : []));
+    expect(await importTask(task, 3)).toBeNull();
   });
 });

@@ -77,6 +77,33 @@ export async function getActivity(bug_id: number | string) {
   return query(`SELECT ba.*, u.name AS user_name FROM bug_activity ba LEFT JOIN users u ON u.id = ba.user_id WHERE ba.bug_id = $1 ORDER BY ba.created_at ASC`, [bug_id]);
 }
 
+/** Liga o bug à execução do caso de teste e marca como "falhou".
+ *  Com ciclo escolhido: só naquele ciclo. Sem ciclo: só o ciclo ativo mais recente que tem o caso.
+ *  Nunca troca um bug já vinculado; no modo automático também não mexe em execução que passou. */
+export async function linkToExecution(bugId: number, testCaseId: any, cycleId?: any): Promise<number> {
+  const tcId = testCaseId ? parseInt(String(testCaseId)) : NaN;
+  if (!tcId || isNaN(tcId)) return 0;
+  try {
+    const cyc = cycleId ? parseInt(String(cycleId)) : NaN;
+    let rows: { id: number }[];
+    if (cyc && !isNaN(cyc)) {
+      rows = await query<{ id: number }>(
+        `SELECT e.id FROM test_executions e JOIN test_cycles c ON c.id = e.cycle_id
+         WHERE e.test_case_id = $1 AND e.cycle_id = $2 AND c.status != 'archived' AND e.bug_id IS NULL`, [tcId, cyc]);
+    } else {
+      rows = await query<{ id: number }>(
+        `SELECT e.id FROM test_executions e JOIN test_cycles c ON c.id = e.cycle_id
+         WHERE e.test_case_id = $1 AND c.status = 'active' AND e.bug_id IS NULL AND e.status != 'passed'
+         ORDER BY c.id DESC LIMIT 1`, [tcId]);
+    }
+    for (const x of rows) await execute("UPDATE test_executions SET status='failed', bug_id=$1 WHERE id=$2", [bugId, x.id]);
+    return rows.length;
+  } catch (err) {
+    console.error("[bugsService] erro ao vincular bug à execução:", (err as Error).message);
+    return 0;
+  }
+}
+
 export async function create(data: any) {
   const { title, description, comment, tracker_url, severity, priority, status,
     module_id, test_case_id, created_by_id, project_id, assigned_to_id, pr_url, steps,
@@ -88,28 +115,7 @@ export async function create(data: any) {
   const bug = await findById(rows[0].id);
   await logActivity(rows[0].id, created_by_id, "criou o bug", null);
 
-  // Auto-marcar execuções do caso de teste como "failed" nos ciclos ativos
-  const tcId = test_case_id ? parseInt(String(test_case_id)) : null;
-  console.log("[bugsService] create bug_id:", rows[0].id, "test_case_id:", tcId);
-  if (tcId && !isNaN(tcId)) {
-    try {
-      const executions = await query<{ id: number; cycle_id: number }>(
-        `SELECT e.id, e.cycle_id FROM test_executions e
-         JOIN test_cycles c ON c.id = e.cycle_id
-         WHERE e.test_case_id = $1 AND c.status != 'archived'`,
-        [tcId]
-      );
-      console.log("[bugsService] execuções encontradas para marcar failed:", executions.length);
-      for (const exec of executions) {
-        await execute(
-          "UPDATE test_executions SET status='failed', bug_id=$1 WHERE id=$2",
-          [rows[0].id, exec.id]
-        );
-      }
-    } catch (err) {
-      console.error("[bugsService] erro ao marcar execuções como failed:", (err as Error).message);
-    }
-  }
+  await linkToExecution(rows[0].id, data.test_case_id, data.cycle_id);
 
   return bug;
 }
@@ -127,6 +133,9 @@ export async function update(id: number | string, data: any, userId?: number) {
   const environment_id2 = data.environment_id;
   await execute(`UPDATE bugs SET title=$1,description=$2,comment=$3,tracker_url=$4,severity=$5,priority=$6,status=$7,module_id=$8,test_case_id=$9,assigned_to_id=$10,pr_url=$11,steps=$12,test_type=$13,environment=$14,environment_id=$15,actual_result=$16,expected_result=$17,closed_by_archive=$18,os=$19,browser=$20,impact=$21,evidence_url=$22,version=$23 WHERE id=$24`,
     [title.trim(), description||null, comment||null, tracker_url||null, severity||"medium", priority||"medium", status||"open", mod||null, test_case_id||null, assigned_to_id||null, pr_url||null, steps||null, test_type||null, environment||null, environment_id2||null, actual_result||null, expected_result||null, archiveVal, os||null, browser||null, impact||null, evidence_url||null, data.version||null, id]);
+  if (prev && test_case_id && String(prev.test_case_id || "") !== String(test_case_id)) {
+    await linkToExecution(Number(id), test_case_id, data.cycle_id);
+  }
   if (prev) {
     if (prev.status !== status) {
       await logActivity(id, userId ?? null, "alterou o status", `${prev.status} → ${status}`);

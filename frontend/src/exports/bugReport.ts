@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,applyExportFilters,SL,SVL,fd,envLabel,filterLabel,resolutionDays,openReport } from "./shared";
+import { fetchData,fetchDashboard,applyExportFilters,SL,SVL,fd,envLabel,filterLabel,resolutionDays,openReport,esc,escBr,safeUrl } from "./shared";
 
 export async function exportBugReport(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -11,7 +11,13 @@ export async function exportBugReport(projectName, projectId, filters) {
     const so = (order[a.severity]??9) - (order[b.severity]??9);
     if (so !== 0) return so;
     return new Date(b.created_at||0) - new Date(a.created_at||0);
-  });
+  }).map(b => ({
+    // tudo que vem de fora é escapado UMA vez aqui; o resto do relatório só monta HTML
+    ...b,
+    title: esc(b.title), module: esc(b.module), version: esc(b.version), created_by: esc(b.created_by),
+    environment: esc(b.environment), tracker_url: safeUrl(b.tracker_url),
+    description: escBr(b.description), comment: escBr(b.comment),
+  }));
 
   const bySeverity = { critical:0, high:0, medium:0, low:0 };
   const byStatus: Record<string, number> = { open:0, in_progress:0, in_review:0, fixed:0, closed:0 };
@@ -135,7 +141,7 @@ export async function exportBugReport(projectName, projectId, filters) {
   .badge-high{background:#FEE2E2;color:#991B1B;}
   .badge-medium,.badge-in_progress{background:#FEF3C7;color:#92400E;}
   .badge-low,.badge-closed{background:#F3F4F6;color:#374151;}
-  .desc-cell{max-width:280px;font-size:12px;color:#475569;}
+  .desc-cell{display:block;max-width:360px;min-width:200px;font-size:12px;line-height:1.5;color:#475569;white-space:normal;word-break:break-word;}
   .footer{text-align:center;padding:32px;color:#94A3B8;font-size:12px;}
   .no-print{}
   @media print{
@@ -214,7 +220,7 @@ ${fLabel?`<div class="filter-badge">🔍 ${fLabel}</div>`:""}
       fd(b.created_at),
       b.resolved_at ? fd(b.resolved_at) : "—",
       days!=null ? `${days} dia${days!==1?"s":""}` : "—",
-      b.tracker_url?`<a href="${b.tracker_url}" target="_blank">Ver</a>`:"—",
+      b.tracker_url?`<a href="${b.tracker_url}" target="_blank" rel="noopener noreferrer">Ver</a>`:"—",
     ];})
   ) : `<p style="color:#999">Nenhum bug encontrado para os filtros aplicados.</p>`}
 </div>

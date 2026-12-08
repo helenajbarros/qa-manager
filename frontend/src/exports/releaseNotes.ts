@@ -1,4 +1,4 @@
-import { fetchData,fetchDashboard,applyExportFilters,SL,SVL,envLabel,filterLabel,openReport } from "./shared";
+import { fetchData,fetchDashboard,applyExportFilters,SL,SVL,envLabel,filterLabel,openReport,esc } from "./shared";
 
 export async function exportReleaseNotes(projectName, projectId, filters) {
   const rawData = await fetchData(projectId);
@@ -131,7 +131,7 @@ export async function exportReleaseNotes(projectName, projectId, filters) {
     <div class="section-title">✅ Correções Incluídas Nesta Versão</div>
     <div class="card" style="padding:0;overflow:hidden">
       ${table(["#","Título","Módulo","Versão","Severidade"], fixedBugs.map(b => [
-        b.id, b.title, b.module||"—", b.version||"—", `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`
+        b.id, esc(b.title), esc(b.module||"—"), esc(b.version||"—"), `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`
       ]))}
     </div>
   </div>` : ""}
@@ -141,7 +141,7 @@ export async function exportReleaseNotes(projectName, projectId, filters) {
     <div class="section-title">⚠️ Problemas Conhecidos</div>
     <div class="card" style="padding:0;overflow:hidden">
       ${table(["#","Título","Módulo","Versão","Ambiente","Severidade","Status","Observação"], knownIssues.map(b => [
-        b.id, b.title, b.module||"—", b.version||"—",
+        b.id, esc(b.title), esc(b.module||"—"), esc(b.version||"—"),
         isProdEnv(b.environment) ? `<b style="color:#DC2626">${envLabel(b.environment)}</b>` : envLabel(b.environment),
         `<span class="badge badge-${b.severity}">${SVL[b.severity]||b.severity}</span>`,
         SL[b.status]||b.status,
