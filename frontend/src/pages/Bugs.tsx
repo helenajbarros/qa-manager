@@ -106,6 +106,8 @@ function StepsSectionBug({ steps, onChange }) {
 }
 
 const PAGE_SIZE = 10;
+/** bug trazido do ClickUp por "Importar" (a descrição termina com "Importado do ClickUp") */
+const fromClickup = (b: any) => /_Importado do ClickUp/.test(String(b?.description || ""));
 
 const SEV_OPTS    = [{value:"low",label:"Baixa"},{value:"medium",label:"Média"},{value:"high",label:"Alta"},{value:"critical",label:"Crítica"}];
 const PRIO_OPTS   = [{value:"low",label:"Baixa"},{value:"medium",label:"Média"},{value:"high",label:"Alta"},{value:"critical",label:"Crítica"}];
@@ -307,6 +309,7 @@ export default function Bugs() {
   const [filterSt,       setFilterSt]       = useState("");
   const [filterMod,      setFilterMod]      = useState("");
   const [filterCycle,    setFilterCycle]    = useState("");
+  const [filterOrigin,   setFilterOrigin]   = useState("");
   const [saving,         setSaving]         = useState(false);
   const [err,            setErr]            = useState<string | null>(null);
   const [deepLinkOpened, setDeepLinkOpened] = useState(false);
@@ -364,6 +367,8 @@ export default function Bugs() {
     if (filterSev && b.severity !== filterSev)          return false;
     if (filterSt  && b.status   !== filterSt)           return false;
     if (filterMod && String(b.module_id) !== filterMod) return false;
+    if (filterOrigin === "clickup" && !fromClickup(b)) return false;
+    if (filterOrigin === "local"   &&  fromClickup(b)) return false;
     if (search && !b.title.toLowerCase().includes(search.toLowerCase()) &&
         !(b.created_by_name||"").toLowerCase().includes(search.toLowerCase()) &&
         !String(b.id).includes(search)) return false;
@@ -376,10 +381,8 @@ export default function Bugs() {
       if (!cycleBugIdsSet) return true;
       return !cycleBugIdsSet.has(Number(b.id));
     }
-    // Todos os ciclos: mostrar só bugs vinculados a algum ciclo
-    // null = ainda carregando, Set vazio = nenhum bug vinculado
-    if (cycleBugIdsSet === null) return true; // carregando
-    return cycleBugIdsSet.has(Number(b.id));
+    // Todos os ciclos: mostra todos os bugs (com ou sem ciclo)
+    return true;
   });
 
   const counts           = (bugs || []).reduce((a, b) => ({...a, [b.status]:(a[b.status]||0)+1}), {});
@@ -390,14 +393,15 @@ export default function Bugs() {
   const countArquivados = (bugs || []).filter(b =>
     ["fixed","closed"].includes(b.status) && b.closed_by_archive
   ).length;
-  const totalPages  = Math.ceil(filtered.length / PAGE_SIZE);
-  const paged       = filtered.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
+  const effSize     = pageSize > 0 ? pageSize : Math.max(filtered.length, 1);
+  const totalPages  = Math.max(1, Math.ceil(filtered.length / effSize));
+  const paged       = filtered.slice((page-1)*effSize, page*effSize);
   const activeCycles   = (cycles || []).filter(c => c.status === "active");
   const closedCycles   = (cycles || [])
     .filter(c => c.status !== "active")
     .sort((a, b) => new Date(b.start_date||0) - new Date(a.start_date||0))
     .slice(0, 5);
-  const hasFilters = filterSev || filterSt || filterMod || filterCycle || search;
+  const hasFilters = filterSev || filterSt || filterMod || filterCycle || filterOrigin || search;
 
   async function handleSave(form) {
     setSaving(true); setErr(null);
@@ -538,13 +542,19 @@ export default function Bugs() {
           <option value="">Severidade</option>
           {SEV_OPTS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+        <select value={filterOrigin} onChange={e=>{ setFilterOrigin(e.target.value); setPage(1); }}
+          style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
+          <option value="">Origem</option>
+          <option value="clickup">⬇ Importados do ClickUp</option>
+          <option value="local">Criados aqui</option>
+        </select>
         <select value={filterMod} onChange={e=>{ setFilterMod(e.target.value); setPage(1); }}
           style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
           <option value="">Módulo</option>
           {(modules||[]).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
         {hasFilters && (
-          <button onClick={() => { setSearch(""); setFilterSev(""); setFilterSt(""); setFilterMod(""); setFilterCycle(""); }}
+          <button onClick={() => { setSearch(""); setFilterSev(""); setFilterSt(""); setFilterMod(""); setFilterCycle(""); setFilterOrigin(""); }}
             style={{padding:"6px 12px",borderRadius:6,border:"1px solid var(--danger)",
               color:"var(--danger)",background:"none",fontSize:13,cursor:"pointer"}}>
             ✕ Limpar
@@ -613,6 +623,7 @@ export default function Bugs() {
                         ? <a href={b.tracker_url} target="_blank" rel="noreferrer"
                             style={{color:"var(--accent)",fontSize:12,whiteSpace:"nowrap"}}>{inClickup(b) ? "✅ ClickUp" : "🔗 Abrir"}</a>
                         : "—"}
+                      {b.tracker_url && fromClickup(b) && <div title="Veio de uma task criada no ClickUp" style={{fontSize:10,color:"var(--text-muted)"}}>⬇ importado</div>}
                     </td>
                     <td>
                       <div className="actions">
