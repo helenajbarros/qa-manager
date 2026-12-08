@@ -395,7 +395,8 @@ export default function Bugs() {
   ).length;
   const effSize     = pageSize > 0 ? pageSize : Math.max(filtered.length, 1);
   const totalPages  = Math.max(1, Math.ceil(filtered.length / effSize));
-  const paged       = filtered.slice((page-1)*effSize, page*effSize);
+  const curPage     = Math.min(Math.max(page, 1), totalPages);
+  const paged       = filtered.slice((curPage-1)*effSize, curPage*effSize);
   const activeCycles   = (cycles || []).filter(c => c.status === "active");
   const closedCycles   = (cycles || [])
     .filter(c => c.status !== "active")
@@ -508,7 +509,7 @@ export default function Bugs() {
         ].map(({key,label,color}) => (
           <div key={key} onClick={() => {
             const next = filterSt === key ? "" : key;
-            setFilterSt(next);
+            setFilterSt(next); setPage(1);
             if (next === "fixed" || next === "closed") setActiveTab("finalizados");
             else if (next === "open" || next === "in_progress" || next === "in_review") setActiveTab("ativos");
           }}
@@ -554,7 +555,7 @@ export default function Bugs() {
           {(modules||[]).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
         {hasFilters && (
-          <button onClick={() => { setSearch(""); setFilterSev(""); setFilterSt(""); setFilterMod(""); setFilterCycle(""); setFilterOrigin(""); }}
+          <button onClick={() => { setSearch(""); setFilterSev(""); setFilterSt(""); setFilterMod(""); setFilterCycle(""); setFilterOrigin(""); setPage(1); }}
             style={{padding:"6px 12px",borderRadius:6,border:"1px solid var(--danger)",
               color:"var(--danger)",background:"none",fontSize:13,cursor:"pointer"}}>
             ✕ Limpar
@@ -642,7 +643,7 @@ export default function Bugs() {
               </tbody>
             </table>
           </div>
-            <Pagination page={page} totalPages={totalPages} total={filtered.length} onChange={p=>{setPage(p)}} pageSize={pageSize} onPageSizeChange={s=>{setPageSize(s);setPage(1)}} />
+            <Pagination page={curPage} totalPages={totalPages} total={filtered.length} onChange={p=>{setPage(p)}} pageSize={pageSize} onPageSizeChange={s=>{setPageSize(s);setPage(1)}} />
           </>
         )}
       </div>

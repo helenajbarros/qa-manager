@@ -57,6 +57,9 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.8.20: lista vazia em "Página 2 de 1"
+- Correção: ao clicar num cartão (Abertos, etc.) estando numa página adiante, a lista ficava vazia ("Página 2 de 1"). Agora volta à página 1 e a página nunca passa do total.
+
 ## v1.8.19: lista de bugs completa e origem visível
 - Correção: com "Todos os ciclos" a lista mostrava só bugs ligados a algum ciclo, então os importados do ClickUp ficavam escondidos (11 de 48). Agora mostra todos. "Sem vínculo com ciclo" continua separando os sem ciclo.
 - Correção: o seletor de itens por página (10/25/50/Todos) não tinha efeito; a paginação sempre usava 10.
