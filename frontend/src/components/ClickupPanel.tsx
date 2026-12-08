@@ -51,7 +51,7 @@ export default function ClickupPanel({ bugs, selected, setSelected, projectId, i
   const sync = () => run("sync", async () => {
     const r = await clickupApi.sync(projectId);
     if (r.changed.length || r.assignees?.length) onChanged();
-    return `${r.checked} bug(s) conferido(s) no ClickUp; ${r.changed.length ? `atualizados: ${r.changed.map((c) => `#${c.id} → ${STATUS_PT[c.to] || c.to}`).join(", ")}` : "nenhuma mudança de status"}.${r.assignees?.length ? ` Responsável atualizado em: ${r.assignees.map((a) => `#${a.id} → ${a.to || "ninguém"}`).join(", ")}.` : ""}${r.unmapped.length ? ` Status que não sei traduzir: ${r.unmapped.join(", ")}.` : ""}${r.failed ? ` ${r.failed} falharam.` : ""}`;
+    return `${r.checked} bug(s) conferido(s) no ClickUp; ${r.changed.length ? `atualizados: ${r.changed.map((c) => `#${c.id} → ${STATUS_PT[c.to] || c.to}`).join(", ")}` : "nenhuma mudança de status"}.${r.assignees?.length ? ` Responsável atualizado em: ${r.assignees.map((a) => `#${a.id} → ${a.to || "ninguém"}`).join(", ")}.` : ""}${r.unmapped.length ? ` Status que não sei traduzir: ${r.unmapped.join(", ")}.` : ""}${r.failed ? ` ${r.failed} falharam.` : ""}${r.seen && Object.keys(r.seen).length ? ` No ClickUp: ${Object.entries(r.seen).map(([k, v]) => `${k} (${v})`).join(", ")}.` : ""}${r.failed ? ` ${r.failed} task(s) não puderam ser lidas (token ou acesso).` : ""}${r.skippedClosed ? ` ${r.skippedClosed} bug(s) já fechado(s) aqui não são conferidos.` : ""}`;
   });
 
   return (

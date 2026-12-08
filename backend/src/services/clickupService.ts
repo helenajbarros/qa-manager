@@ -382,10 +382,11 @@ export async function importFromWebhook(taskId: string): Promise<{ id: number; t
 }
 
 /** "Sincronizar agora": confere no ClickUp os bugs que já foram para lá e ainda não estão fechados. */
-export async function syncAll(projectId?: number, userId?: number | null): Promise<{ checked: number; changed: { id: number; from: string; to: string; clickup: string }[]; assignees: { id: number; to: string | null }[]; unmapped: string[]; failed: number }> {
+export async function syncAll(projectId?: number, userId?: number | null): Promise<{ checked: number; changed: { id: number; from: string; to: string; clickup: string }[]; assignees: { id: number; to: string | null }[]; unmapped: string[]; failed: number; seen: Record<string, number>; skippedClosed: number }> {
   const t = await token(userId);
   const rows = await query<any>(`SELECT id,tracker_url,status FROM bugs WHERE tracker_url LIKE '%clickup.com/t/%' AND status <> 'closed' ${projectId ? "AND project_id=$1" : ""} ORDER BY id DESC LIMIT 200`, projectId ? [projectId] : []);
-  const out = { checked: 0, changed: [] as { id: number; from: string; to: string; clickup: string }[], assignees: [] as { id: number; to: string | null }[], unmapped: [] as string[], failed: 0 };
+  const out = { checked: 0, changed: [] as { id: number; from: string; to: string; clickup: string }[], assignees: [] as { id: number; to: string | null }[], unmapped: [] as string[], failed: 0, seen: {} as Record<string, number>, skippedClosed: 0 };
+  try { const c = await query<any>(`SELECT COUNT(*) AS n FROM bugs WHERE tracker_url LIKE '%clickup.com/t/%' AND status = 'closed' ${projectId ? "AND project_id=$1" : ""}`, projectId ? [projectId] : []); out.skippedClosed = Number(c[0]?.n || 0); } catch { /* só informativo */ }
   let i = 0;
   await Promise.all(Array.from({ length: 3 }, async () => {
     while (i < rows.length) {
@@ -397,6 +398,7 @@ export async function syncAll(projectId?: number, userId?: number | null): Promi
         out.checked++;
         try { const a = await mirrorAssignee(id, { all: (task.assignees || []).map((x: any) => ({ id: x.id, username: x.username, email: x.email })) }); if (a) out.assignees.push(a); } catch { /* responsável é extra */ }
         const to = mapStatus(task.status);
+        { const k = String(task.status?.status || "?"); out.seen[k] = (out.seen[k] || 0) + 1; }
         if (!to) { const n = String(task.status?.status || ""); if (n && !out.unmapped.includes(n)) out.unmapped.push(n); continue; }
         if (to !== r.status) {
           await execute("UPDATE bugs SET status=$1 WHERE id=$2", [to, r.id]);
