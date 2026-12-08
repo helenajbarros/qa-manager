@@ -158,7 +158,7 @@ export const clickupApi = {
   lists: ()                          => api.get<ClickupList[]>("/integrations/clickup/lists"),
   mirror: (on: boolean)              => api.post<{ mirrorOn: boolean; url?: string }>("/integrations/clickup/mirror", { on }),
   send: (bug_ids: number[])          => api.post<ClickupSendResult>("/integrations/clickup/send", { bug_ids }),
-  importNow: (project_id: number)    => api.post<{ checked: number; imported: { id: number; title: string }[]; skipped: number }>("/integrations/clickup/import", { project_id }),
+  importNow: (project_id: number)    => api.post<{ checked: number; imported: { id: number; title: string }[]; skipped: number; modulesFilled?: number }>("/integrations/clickup/import", { project_id }),
   setImport: (on: boolean, project_id?: number) => api.put<ClickupStatus>("/integrations/clickup/config", { import_on: on, import_project_id: project_id }),
   sync: (project_id?: number)        => api.post<ClickupSyncResult>("/integrations/clickup/sync", { project_id }),
 };

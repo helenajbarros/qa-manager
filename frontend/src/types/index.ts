@@ -37,6 +37,7 @@ export interface Module {
 export type TestCaseStatus = "ativo" | "rascunho" | "obsoleto";
 export type TestType =
   | "Funcional"
+  | "Mobile"
   | "Regressão"
   | "Integração"
   | "Performance"

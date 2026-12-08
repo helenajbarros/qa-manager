@@ -70,7 +70,7 @@ interface BugFormProps {
 type ModalState = { mode: "create"; item?: null } | { mode: "edit"; item: Bug };
 
 const TEST_TYPES_BUG = [
-  "Funcional","Regressão","Integração","Performance","Segurança",
+  "Funcional","Mobile","Regressão","Integração","Performance","Segurança",
   "Usabilidade","Smoke","Sanidade","Exploratório","Aceitação","API","Automação"
 ];
 

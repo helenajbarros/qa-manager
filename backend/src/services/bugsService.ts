@@ -3,11 +3,48 @@ import * as notif from "./notificationsService";
 import path from "path";
 import fs   from "fs";
 
-async function extractModuleId(title: string): Promise<number | null> {
-  const match = title.match(/^\[(.+?)\]/);
-  if (!match) return null;
-  const rows = await query<{id: number}>("SELECT id FROM modules WHERE LOWER(name) = $1", [match[1].trim().toLowerCase()]);
-  return rows[0]?.id ?? null;
+const norm = (x: string) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const singular = (x: string) => x.replace(/(oes|ões)$/, "ao").replace(/ais$/, "al").replace(/s$/, "");
+/** tags do título que apontam para um módulo com outro nome (e que podem ser criados se faltarem) */
+const TAG_ALIAS: Record<string, string> = { "e mail": "Notificações", "email": "Notificações" };
+/** tags que dizem a plataforma/tipo do teste, não a área do sistema: não viram módulo (vale a próxima tag) */
+const PLATFORM_TAGS = new Set(["mobile", "web", "desktop", "android", "ios", "responsivo", "responsive"]);
+
+/** Acha (ou, para as tags do TAG_ALIAS, cria) o módulo pela tag [Assim] no começo do título.
+ *  Aceita singular/plural e acento: [Edital] → Editais, [Usuario] → Usuários. */
+async function extractModuleId(title: string, projectId?: number | null): Promise<number | null> {
+  // lê as tags do começo do título: [Mobile] [Edital] ... → ["mobile", "edital"]; ignora prefixos QA-AUTO / [IA · sugeridos]
+  let rest = String(title || "").replace(/^\s*QA-AUTO\s*/i, "");
+  const tags: string[] = [];
+  for (let m = rest.match(/^\s*\[([^\]]+)\]/); m && tags.length < 4; m = rest.match(/^\s*\[([^\]]+)\]/)) { tags.push(norm(m[1])); rest = rest.slice(m[0].length); }
+  const tag = tags.find((t) => t && !PLATFORM_TAGS.has(t) && !/\bia\b|sugerid/.test(t));
+  if (!tag) return null;
+  const params: unknown[] = []; let where = "";
+  if (projectId) { params.push(projectId); where = "WHERE project_id = $1"; }
+  const mods = await query<{ id: number; name: string }>(`SELECT id, name FROM modules ${where}`, params);
+  const find = (t: string) => mods.find((m) => norm(m.name) === t) || mods.find((m) => singular(norm(m.name)) === singular(t));
+  const direct = find(tag);
+  if (direct) return direct.id;
+  const alias = TAG_ALIAS[tag];
+  if (!alias) return null;
+  const viaAlias = find(norm(alias));
+  if (viaAlias) return viaAlias.id;
+  if (!projectId) return null;
+  try {
+    const ins = await query<{ id: number }>("INSERT INTO modules (name,description,project_id) VALUES ($1,$2,$3) RETURNING id", [alias, "Criado automaticamente pela tag do título", projectId]);
+    return ins[0]?.id ?? null;
+  } catch { return null; }
+}
+
+/** Preenche o módulo dos bugs do projeto que estão sem módulo e têm tag no título. Retorna quantos foram preenchidos. */
+export async function backfillModules(projectId: number): Promise<number> {
+  const rows = await query<{ id: number; title: string }>("SELECT id, title FROM bugs WHERE project_id = $1 AND module_id IS NULL AND title LIKE '%[%'", [projectId]);
+  let n = 0;
+  for (const r of rows) {
+    const m = await extractModuleId(r.title, projectId);
+    if (m) { await execute("UPDATE bugs SET module_id=$1 WHERE id=$2", [m, r.id]); n++; }
+  }
+  return n;
 }
 
 const BASE_Q = `
@@ -108,7 +145,7 @@ export async function create(data: any) {
   const { title, description, comment, tracker_url, severity, priority, status,
     module_id, test_case_id, created_by_id, project_id, assigned_to_id, pr_url, steps,
     environment, actual_result, expected_result, os, browser, impact, evidence_url } = data;
-  const mod = module_id || await extractModuleId(title);
+  const mod = module_id || await extractModuleId(title, project_id || 1);
   const { environment_id } = data;
   const rows = await query<{id: number}>(`INSERT INTO bugs (title,description,comment,tracker_url,severity,priority,status,module_id,test_case_id,created_by_id,project_id,assigned_to_id,pr_url,steps,closed_by_archive,environment,environment_id,actual_result,expected_result,os,browser,impact,evidence_url,version) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
     [title.trim(), description||null, comment||null, tracker_url||null, severity||"medium", priority||"medium", status||"open", mod||null, test_case_id||null, created_by_id||null, project_id||1, assigned_to_id||null, pr_url||null, steps||null, false, environment||null, environment_id||null, actual_result||null, expected_result||null, os||null, browser||null, impact||null, evidence_url||null, data.version||null]);
@@ -126,7 +163,7 @@ export async function update(id: number | string, data: any, userId?: number) {
     environment, actual_result, expected_result, closed_by_archive,
     os, browser, impact, evidence_url } = data;
   const prev = await findById(id) as any;
-  const mod  = module_id || await extractModuleId(title);
+  const mod  = module_id || await extractModuleId(title, prev?.project_id);
   // bug que está no ClickUp: o responsável (dev) é definido lá e espelhado; edição por aqui não troca
   const assigned_to_id = /clickup\.com\/t\//i.test(String(prev?.tracker_url || "")) ? (prev?.assigned_to_id ?? null) : data.assigned_to_id;
   const archiveVal = closed_by_archive === true ? true : closed_by_archive === false ? false : prev?.closed_by_archive || false;

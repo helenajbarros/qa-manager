@@ -57,6 +57,13 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.8.25: módulo pela tag do título
+- O módulo é achado pela tag `[Assim]` do título, ignorando acento e singular/plural: [Edital] → Editais, [Usuario] → Usuários. Procura só nos módulos do projeto do bug.
+- [E-mail] / [Email] → módulo Notificações (criado se faltar no projeto).
+- Tags de plataforma ([Mobile], [Web], [Android], [iOS]…) NÃO viram módulo: vale a próxima tag. `[Mobile] [Edital] ...` → Editais. "Mobile" foi adicionado aos tipos de teste do bug.
+- Tags desconhecidas ([Avaliação], [Startup]…) não criam nada.
+- "Importar do ClickUp" também preenche o módulo dos bugs do projeto que estavam sem módulo, e a mensagem diz quantos.
+
 ## v1.8.23: filtro "Criado por" nos Casos de Teste
 - Novo filtro na lista de Casos de Teste para ver só os casos criados por uma pessoa (autor vem do histórico "criou o caso de teste"). Casos importados ou antigos sem esse registro aparecem em "(sem autor)". Botão "Limpar" junto.
 

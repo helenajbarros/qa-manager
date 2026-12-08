@@ -44,8 +44,9 @@ export default function ClickupPanel({ bugs, selected, setSelected, projectId, i
     if (!projectId) { setMsg({ ok: false, text: "Escolha um projeto no topo para importar." }); return; }
     run("import", async () => {
       const r = await clickupApi.importNow(projectId);
-      if (r.imported.length) onChanged();
-      return r.imported.length ? `${r.imported.length} task(s) do ClickUp virou(ram) bug: ${r.imported.slice(0, 3).map((b) => `#${b.id}`).join(", ")}${r.imported.length > 3 ? "…" : ""}. ${r.skipped} já existiam ou foram enviadas daqui.` : `Nada novo: ${r.checked} task(s) conferida(s), todas já são bugs ou saíram do QA Manager.`;
+      if (r.imported.length || r.modulesFilled) onChanged();
+      const modTxt = r.modulesFilled ? ` Módulo preenchido pela tag do título em ${r.modulesFilled} bug(s).` : "";
+      return (r.imported.length ? `${r.imported.length} task(s) do ClickUp virou(ram) bug: ${r.imported.slice(0, 3).map((b) => `#${b.id}`).join(", ")}${r.imported.length > 3 ? "…" : ""}. ${r.skipped} já existiam ou foram enviadas daqui.` : `Nada novo: ${r.checked} task(s) conferida(s), todas já são bugs ou saíram do QA Manager.`) + modTxt;
     });
   };
   const sync = () => run("sync", async () => {

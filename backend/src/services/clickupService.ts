@@ -354,11 +354,11 @@ export async function importTask(task: any, projectId: number): Promise<{ id: nu
 }
 
 /** "Importar agora": traz as tasks abertas da lista configurada que ainda não são bugs. */
-export async function importList(projectId: number, userId?: number | null): Promise<{ checked: number; imported: { id: number; title: string }[]; skipped: number }> {
+export async function importList(projectId: number, userId?: number | null): Promise<{ checked: number; imported: { id: number; title: string }[]; skipped: number; modulesFilled?: number }> {
   const cfg = await loadCfg();
   if (!cfg.listId) throw new Error("O admin precisa escolher a lista (board) do ClickUp primeiro.");
   const t = await token(userId);
-  const out = { checked: 0, imported: [] as { id: number; title: string }[], skipped: 0 };
+  const out = { checked: 0, imported: [] as { id: number; title: string }[], skipped: 0, modulesFilled: 0 };
   for (let page = 0; page < 5; page++) {
     const r = await call(t, "GET", `/list/${cfg.listId}/task?archived=false&include_closed=false&include_markdown_description=true&page=${page}`);
     const tasks: any[] = r.tasks || [];
@@ -369,6 +369,8 @@ export async function importList(projectId: number, userId?: number | null): Pro
     }
     if (tasks.length < 100) break;
   }
+  // preenche o módulo (pela tag do título) dos bugs do projeto que ficaram sem módulo
+  try { out.modulesFilled = await bugs.backfillModules(projectId); } catch { /* só melhora o cadastro */ }
   return out;
 }
 
