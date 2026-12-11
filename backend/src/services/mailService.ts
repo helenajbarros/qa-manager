@@ -33,6 +33,10 @@ export async function sendMail({ to, subject, text, html }: MailInput): Promise<
       port,
       secure: String(process.env.SMTP_SECURE || "").toLowerCase() === "true" || port === 465,
       auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS || "" } : undefined,
+      // sem isso uma conexão travada deixa o envio pendurado para sempre
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
     });
     await transport.sendMail({ from: process.env.SMTP_FROM, to, subject, text, html });
     return true;

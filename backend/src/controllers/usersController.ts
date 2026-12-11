@@ -149,8 +149,9 @@ export const forgotPassword = async (req: AuthRequest, res: Response, next: Next
       res.status(503).json({ success: false, error: "A recuperação de senha por e-mail ainda não está ligada neste servidor. Peça ao administrador para redefinir a sua senha." });
       return;
     }
-    await svc.requestPasswordReset(email);
-    // resposta igual exista o e-mail ou não: não revela quem tem conta
+    // Responde já e envia em segundo plano: o SMTP pode levar vários segundos, e esperar por ele
+    // deixava a tela em "Enviando..." e ainda revelava (pelo tempo) quais e-mails têm conta.
+    svc.requestPasswordReset(email).catch((e) => console.error("[mail] pedido de redefinição falhou:", (e as Error).message));
     res.json({ success: true, message: GENERIC_FORGOT });
   } catch (e) { next(e); }
 };

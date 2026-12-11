@@ -57,6 +57,10 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.9.1: "Esqueci minha senha" não trava mais em "Enviando..."
+- O pedido responde na hora e o e-mail sai em segundo plano. Antes a tela esperava o servidor de e-mail e podia ficar presa.
+- O envio tem limite de tempo (10 s para conectar, 20 s de silêncio). Falhas aparecem no log do servidor com o prefixo `[mail]`, sem senha nem conteúdo.
+
 ## v1.9.0: "Esqueci minha senha" e notificações por e-mail
 - **Esqueci minha senha** na tela de login: link por e-mail (vale 30 min, uso único; só o hash fica no banco; resposta igual exista o e-mail ou não).
 - **Notificações por e-mail**: bug atribuído e menção chegam também por e-mail. Cada pessoa liga/desliga em "Receber notificações por e-mail" (menu lateral).

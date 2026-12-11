@@ -6,5 +6,3 @@ dist/
 !.env.docker.example
 *.db
 uploads/
-.vscode/*
-!.vscode/settings.json
