@@ -1,75 +1,81 @@
 import { useState, FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.js";
 
 export default function Login() {
-  const [email, setEmail] = useState("admin@qa.com");
-  const [password, setPassword] = useState(import.meta.env.DEV ? "123456" : "");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const { login, getAndClearRedirect } = useAuth();
   const navigate = useNavigate();
+  const [email,    setEmail]    = useState("");
+  const [password, setPassword] = useState("");
+  const [error,    setError]    = useState("");
+  const [loading,  setLoading]  = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError("");
-    setLoading(true);
+    setError(""); setLoading(true);
     try {
-      const { data } = await api.post("/auth/login", { email, password });
-      localStorage.setItem("token", data.token);
-      navigate("/");
-    } catch (err: any) {
-      setError(err?.response?.data?.error || "Erro ao entrar");
-    } finally {
-      setLoading(false);
-    }
+      await login(email, password);
+      const redirect = getAndClearRedirect();
+      navigate(redirect ?? "/", { replace: true });
+    } catch (err) {
+      setError((err as Error).message || "Credenciais inválidas");
+    } finally { setLoading(false); }
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-8"
-      >
-        <h1 className="text-xl font-semibold text-slate-100 mb-1">
-          QA <span className="text-indigo-400">Autopilot</span>
-        </h1>
-        <p className="text-sm text-slate-500 mb-6">Entre na sua conta</p>
+    <div style={{
+      minHeight: "100vh", display: "flex", alignItems: "center",
+      justifyContent: "center", background: "var(--bg)",
+    }}>
+      <div style={{
+        background: "var(--surface)", border: "1px solid var(--border)",
+        borderRadius: 12, padding: "40px 36px", width: "100%", maxWidth: 380,
+        boxShadow: "var(--shadow-md)",
+      }}>
+        <div style={{ textAlign: "center", marginBottom: 28 }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>⚙</div>
+          <h1 style={{ fontSize: 20, fontWeight: 600, color: "var(--accent)" }}>QA System</h1>
+          <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 4 }}>
+            Gestão de Testes de Qualidade
+          </p>
+        </div>
 
         {error && (
-          <div className="mb-4 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+          <div style={{
+            background: "var(--danger-bg)", color: "var(--danger)",
+            border: "1px solid #FECACA", borderRadius: 6,
+            padding: "8px 12px", fontSize: 13, marginBottom: 16,
+          }}>
             {error}
           </div>
         )}
 
-        <label className="text-xs text-slate-400">Email</label>
-        <input
-          className="w-full mb-4 mt-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          type="email"
-          required
-        />
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label>E-mail</label>
+            <input data-testid="input-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
+              placeholder="seu@email.com" autoFocus required />
+          </div>
+          <div className="form-group">
+            <label>Senha</label>
+            <input data-testid="input-password" type="password" value={password} onChange={e => setPassword(e.target.value)}
+              placeholder="••••••••" required />
+          </div>
+          <button data-testid="btn-login" type="submit" className="btn btn-primary"
+            style={{ width: "100%", justifyContent: "center", padding: "9px", marginTop: 4 }}
+            disabled={loading}>
+            {loading ? "Entrando…" : "Entrar"}
+          </button>
+        </form>
 
-        <label className="text-xs text-slate-400">Senha</label>
-        <input
-          className="w-full mb-6 mt-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          type="password"
-          required
-        />
+        <p style={{ fontSize: 13, textAlign: "center", marginTop: 14 }}>
+          <Link to="/forgot-password" style={{ color: "var(--accent)" }}>Esqueci minha senha</Link>
+        </p>
 
-        <button
-          disabled={loading}
-          className="w-full bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-sm font-medium py-2.5 rounded-lg transition-colors"
-        >
-          {loading ? "Entrando..." : "Entrar"}
-        </button>
-
-        {import.meta.env.DEV && (
-          <p className="text-xs text-slate-600 mt-4 text-center">Seed (somente em desenvolvimento): admin@qa.com / 123456</p>
-        )}
-      </form>
+        <p style={{ fontSize: 11, color: "var(--text-light)", textAlign: "center", marginTop: 20 }}>
+          No momento não é possível criar novas contas.
+        </p>
+      </div>
     </div>
   );
 }
