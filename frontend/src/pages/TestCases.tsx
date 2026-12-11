@@ -1,991 +1,1615 @@
-import { pageWindow } from "../utils/pagination";
-import { useState, useEffect, useMemo, ChangeEvent } from "react";
-import { useAsync }    from "../hooks/useAsync.js";
-import { testCasesApi, modulesApi, usersApi } from "../services/resources.js";
-import { useProject }  from "../context/ProjectContext.js";
-import { useAuth }     from "../context/AuthContext.js";
-import { Loading, ErrorMsg, Empty, Modal, ConfirmModal, Field, Select, Priority } from "../components/UI.js";
-import type { TestCase, Module, MentionUser } from "../types/index.js";
+import React, { useEffect, useState, useRef, FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { api, liveWsUrl, apiErrorMessage } from "../api/client";
+import ExportDialog from "../components/ExportDialog";
+import RemoteScreen, { RecordingInfo } from "../components/RemoteScreen";
+import AIModeBadge from "../components/AIModeBadge";
 
-interface ActivityEntry {
-  user_name?: string;
-  action: string;
-  detail?: string;
-  created_at: string;
+interface Project { id: string; name: string; baseUrl?: string; }
+interface StepScreenshot { label: string; url: string; }
+interface RawExecution {
+  id: string;
+  status: "PENDING" | "PASSED" | "FAILED" | "BLOCKED" | "SKIPPED";
+  durationMs?: number | null;
+  evidenceUrl?: string | null;
+  loginScreenshotUrl?: string | null;
+  stepScreenshots?: StepScreenshot[] | null;
+  videoUrl?: string | null;
+  visualDiffUrl?: string | null;
+  visualDiffPercent?: number | null;
+  notes?: string | null;
+  executedAt: string;
 }
-
-interface TestCaseFormData {
+interface TestCase {
+  id: string;
   title: string;
-  description: string;
-  preconditions: string;
-  steps: string;
-  expected_result: string;
-  module_id: string;
+  module?: string | null;
+  startPath?: string | null;
+  type: string;
   priority: string;
-  assigned_to_id: string;
+  status: string;
+  steps: { action: string; expected: string }[];
+  isAutomated: boolean;
+  automationScript?: string | null;
+  baselineScreenshotUrl?: string | null;
+  executions?: RawExecution[];
+  tags?: string[];
+  bugs?: { id: string; title: string; status: string; severity?: string }[];
+}
+interface VisualDiff {
+  diffPercent: number;
+  diffUrl?: string;
+  dimensionsChanged?: boolean;
+}
+interface RunResult {
+  status: "PASSED" | "FAILED";
+  durationMs: number;
+  evidenceUrl?: string;
+  loginScreenshotUrl?: string;
+  stepScreenshots?: StepScreenshot[];
+  videoUrl?: string;
+  errorMessage?: string;
+  visualDiff?: VisualDiff | null;
 }
 
-interface TestCaseFormProps {
-  initial?: Partial<TestCase>;
-  modules: Module[];
-  users: MentionUser[];
-  onSave: (form: TestCaseFormData) => void;
-  onCancel: () => void;
-  saving: boolean;
+const API_URL = (import.meta as any).env?.VITE_API_URL || "http://localhost:3333";
+
+interface RecordedPart {
+  name: string;
+  steps: { action: string; expected: string }[];
+  automationScript: string;
+  warnings: string[];
 }
-
-type ModalState = { mode: "create"; item?: null } | { mode: "edit"; item: TestCase };
-
-const PRI_OPTS = [
-  {value:"low",label:"Baixa"},{value:"medium",label:"Média"},
-  {value:"high",label:"Alta"},{value:"critical",label:"Crítica"}
-];
-const PAGE_SIZE = 10;
-
-function Pagination({ page, totalPages, total, onChange, pageSize, onPageSizeChange }) {
-  if (totalPages <= 1 && !onPageSizeChange) return null;
-  return (
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,
-      padding:"12px 0 0",fontSize:12,color:"var(--text-muted)"}}>
-      <div style={{display:"flex",alignItems:"center",gap:8}}>
-        <span>{total} item(s) — Página {page} de {totalPages}</span>
-        {onPageSizeChange && <select value={pageSize} onChange={e=>{onPageSizeChange(Number(e.target.value))}}
-          style={{fontSize:11,padding:"2px 6px",borderRadius:4,border:"1px solid var(--border)",background:"var(--card)",color:"var(--text)",cursor:"pointer"}}>
-          {[10,25,50,999].map(s=><option key={s} value={s}>{s===999?"Todos":s}</option>)}
-        </select>}
-      </div>
-      <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
-        <button onClick={()=>onChange(Math.max(1,page-1))} disabled={page===1}
-          style={{padding:"3px 10px",borderRadius:6,border:"1px solid var(--border)",
-            background:"none",cursor:page===1?"not-allowed":"pointer",
-            color:page===1?"var(--text-muted)":"var(--text)",fontSize:12}}>← Anterior</button>
-        {pageWindow(page,totalPages).map((p,idx)=>p==="…"?<span key={"e"+idx} style={{padding:"0 4px",alignSelf:"center"}}>…</span>:(
-          <button key={p} onClick={()=>onChange(p)}
-            style={{padding:"3px 8px",borderRadius:6,border:"1px solid var(--border)",
-              background:p===page?"var(--accent)":"none",
-              color:p===page?"white":"var(--text)",cursor:"pointer",fontSize:12,minWidth:28}}>
-            {p}
-          </button>
-        ))}
-        <button onClick={()=>onChange(Math.min(totalPages,page+1))} disabled={page===totalPages}
-          style={{padding:"3px 10px",borderRadius:6,border:"1px solid var(--border)",
-            background:"none",cursor:page===totalPages?"not-allowed":"pointer",
-            color:page===totalPages?"var(--text-muted)":"var(--text)",fontSize:12}}>Próxima →</button>
-      </div>
-    </div>
-  );
+interface RecordResult {
+  actions: unknown[];
+  finalTitle?: string;
+  finalUrl?: string;
+  parts: RecordedPart[];
 }
-
-function TestCaseForm({ initial = {}, modules, users, onSave, onCancel, saving }: TestCaseFormProps) {
-  const [form, setForm] = useState({
-    module_id:       initial.module_id       || "",
-    title:           initial.title           || "",
-    description:     initial.description     || "",
-    preconditions:   initial.preconditions   || "",
-    steps:           initial.steps           || "",
-    expected_result: initial.expected_result || "",
-    priority:        initial.priority        || "medium",
-    assigned_to_id:  initial.assigned_to_id  || "",
-  });
-  const set = (k: keyof TestCaseFormData) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm(f => ({...f, [k]: e.target.value}));
-  return (
-    <>
-      <div className="form-row">
-        <Field label="Módulo *">
-          <Select value={form.module_id} onChange={v => setForm(f=>({...f,module_id:v}))}
-            options={modules.map(m=>({value:m.id,label:m.name}))} placeholder="Selecione..." />
-        </Field>
-        <Field label="Prioridade">
-          <Select data-testid="select-caso-prioridade" value={form.priority} onChange={v => setForm(f=>({...f,priority:v}))} options={PRI_OPTS} />
-        </Field>
-      </div>
-      <Field label="Título *">
-        <input data-testid="input-caso-titulo" value={form.title} onChange={set("title")} autoFocus placeholder="Ex: Login com credenciais válidas" />
-      </Field>
-      <Field label="Responsável pelo teste">
-        <Select value={form.assigned_to_id} onChange={v => setForm(f=>({...f,assigned_to_id:v}))}
-          options={users.map(u=>({value:u.id,label:u.name}))} placeholder="Não atribuído" />
-      </Field>
-      <Field label="Descrição">
-        <textarea value={form.description} onChange={set("description")} placeholder="Objetivo do teste..." />
-      </Field>
-      <Field label="Pré-condições">
-        <textarea data-testid="textarea-caso-precondicoes" value={form.preconditions} onChange={set("preconditions")} placeholder="O que precisa estar configurado..." />
-      </Field>
-      <Field label="Passos">
-        <textarea data-testid="textarea-caso-passos" value={form.steps} onChange={set("steps")} style={{minHeight:100}}
-          placeholder="1. Acesse a página&#10;2. Clique em..." />
-      </Field>
-      <Field label="Resultado esperado">
-        <textarea data-testid="textarea-caso-resultado" value={form.expected_result} onChange={set("expected_result")} placeholder="O que deve acontecer..." />
-      </Field>
-      <div className="modal-footer">
-        <button className="btn" onClick={onCancel}>Cancelar</button>
-        <button className="btn btn-primary" onClick={() => onSave(form)}
-          disabled={saving || !form.title.trim() || !form.module_id}>
-          {saving ? "Salvando…" : "Salvar"}
-        </button>
-      </div>
-    </>
-  );
-}
+const VISUAL_THRESHOLD = 1; // % — mesmo valor do backend, só para exibir a cor certa
 
 export default function TestCases() {
-  const { currentProject } = useProject();
-  const { user }           = useAuth();
-  const pid      = currentProject?.id;
-  const isViewer  = user?.role === "viewer";
-  const canManage = user?.role === "admin" || user?.role === "manager";
+  const [searchParams] = useSearchParams();
+  const highlightCase = searchParams.get("case");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  // vindo de um bug ou do relatório: rola até o caso e destaca
+  useEffect(() => { if (highlightCase) setTimeout(() => document.getElementById(`case-${highlightCase}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 500); }, [highlightCase, testCases.length]);
+  const [requirementText, setRequirementText] = useState("");
+  const [moduleInput, setModuleInput] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [showCreatePanel, setShowCreatePanel] = useState(false);
+  const [createTab, setCreateTab] = useState<"ai" | "record" | "import" | "excel" | "devtools">("ai");
+  const [showDevtoolsImport, setShowDevtoolsImport] = useState(false);
+  const [devtoolsJson, setDevtoolsJson] = useState("");
+  const [devtoolsTitle, setDevtoolsTitle] = useState("");
+  const [devtoolsModule, setDevtoolsModule] = useState("");
+  const [devtoolsImporting, setDevtoolsImporting] = useState(false);
+  const [devtoolsResult, setDevtoolsResult] = useState<string | null>(null);
+  const [recordingSessionId, setRecordingSessionId] = useState<string | null>(null);
+  const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "done" | "error">("idle");
+  const [recordedSteps, setRecordedSteps] = useState<{ action: string; expected: string }[] | null>(null);
+  const [recordedScript, setRecordedScript] = useState<string | null>(null);
+  const [recordWarnings, setRecordWarnings] = useState<string[]>([]);
+  const [recordError, setRecordError] = useState<string | null>(null);
+  const [recordModule, setRecordModule] = useState("");
+  const [recordTitle, setRecordTitle] = useState("");
+  const [recordSkipLogin, setRecordSkipLogin] = useState(false);
+  const [recordUsedSkipLogin, setRecordUsedSkipLogin] = useState(false);
+  const [savingRecording, setSavingRecording] = useState(false);
+  const [recordInfo, setRecordInfo] = useState<RecordingInfo | null>(null);
+  const [recordResult, setRecordResult] = useState<RecordResult | null>(null);
+  const [partName, setPartName] = useState("");
+  const [recordPacing, setRecordPacing] = useState(false);
+  const [saveWhole, setSaveWhole] = useState(true);
+  const [saveParts, setSaveParts] = useState(true);
+  const [liveExecutionId, setLiveExecutionId] = useState<string | null>(null);
+  const [liveFrame, setLiveFrame] = useState<string | null>(null);
+  const liveWsRef = useRef<WebSocket | null>(null);
+  const [importText, setImportText] = useState("");
+  const [importModule, setImportModule] = useState("");
+  const [importGenerateE2E, setImportGenerateE2E] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<string | null>(null);
+  const [excelFile, setExcelFile] = useState<File | null>(null);
+  const [excelModule, setExcelModule] = useState("");
+  const [excelGenerateE2E, setExcelGenerateE2E] = useState(true);
+  const [excelImporting, setExcelImporting] = useState(false);
+  const [excelResult, setExcelResult] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-  const { data: casesRaw,  loading:l1, error:e1, refetch } = useAsync(() => testCasesApi.list(pid?{project_id:pid, limit:9999}:{limit:9999}), [pid]);
-  const { data: modules,   loading:l2, error:e2 }          = useAsync(() => modulesApi.list(pid?{project_id:pid}:{}), [pid]);
-  const { data: usersRaw } = useAsync<MentionUser[]>(() => usersApi.mentions() as Promise<MentionUser[]>);
-  const cases = casesRaw?.data ?? casesRaw;
-  const users = usersRaw?.data ?? usersRaw;
+  // Agora rastreamos "ocupado" por caso de teste (Set), não mais um único
+  // id — assim vários casos podem rodar em paralelo na execução em lote.
+  const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
+  const [results, setResults] = useState<Record<string, RunResult>>({});
+  const [runErrors, setRunErrors] = useState<Record<string, string>>({});
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [liveSlowMo, setLiveSlowMo] = useState(250); // ms entre ações no "ver ao vivo"
+  const [composing, setComposing] = useState(false);
+  const [batchTotal, setBatchTotal] = useState(0);
+  const [editingScriptId, setEditingScriptId] = useState<string | null>(null);
+  const [scriptDraft, setScriptDraft] = useState("");
+  const [savingScript, setSavingScript] = useState(false);
 
-  const [modal,     setModal]     = useState<ModalState | null>(null);
-  const [confirm,   setConfirm]   = useState<TestCase | null>(null);
-  const [detail,    setDetail]    = useState<TestCase | null>(null);
-  const [detailTab, setDetailTab] = useState("info");
-  const [activity,  setActivity]  = useState<ActivityEntry[]>([]);
-  const [actLoading,setActLoading]= useState(false);
-  const [search,    setSearch]    = useState("");
-  const [filterMod, setFilterMod] = useState("");
-  const [filterPri, setFilterPri] = useState("");
-  const [filterCreator, setFilterCreator] = useState("");
-  const [page,      setPage]      = useState(1);
-  const [pageSize,  setPageSize]  = useState(10);
-  const [showExport, setShowExport] = useState(false);
-  const [showAI,     setShowAI]     = useState(false);
-  const [aiAnalysis, setAiAnalysis] = useState<any>(null);
-  const [aiLoading,  setAiLoading]  = useState(false);
-
-  function exportExcel() {
-    const XLSX = (window as any).XLSX;
-    const rows = filtered.map(tc => ({
-      ID: tc.id,
-      Titulo: tc.title,
-      Modulo: (modules as Module[])?.find(m => m.id === tc.module_id)?.name || "—",
-      Prioridade: tc.priority === "low" ? "Baixa" : tc.priority === "medium" ? "Média" : tc.priority === "high" ? "Alta" : "Crítica",
-      Precondicoes: tc.preconditions || "—",
-      Passos: tc.steps || "—",
-      Resultado_Esperado: tc.expected_result || "—",
-      Responsavel: tc.assigned_to_name || "—",
-      Criado_em: new Date(tc.created_at).toLocaleDateString("pt-BR"),
-    }));
-    const ws = XLSX.utils.json_to_sheet(rows);
-    ws["!cols"] = [{wch:6},{wch:40},{wch:16},{wch:10},{wch:30},{wch:50},{wch:50},{wch:20},{wch:12}];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Casos de Teste");
-    const date = new Date().toLocaleDateString("pt-BR").replace(/\//g,"-");
-    XLSX.writeFile(wb, `Casos_de_Teste_${date}.xlsx`);
-    setShowExport(false);
-  }
-
-  async function loadXLSX() {
-    if ((window as any).XLSX) return (window as any).XLSX;
-    return new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
-      s.onload = () => resolve((window as any).XLSX);
-      s.onerror = reject;
-      document.head.appendChild(s);
+  function markRunning(id: string, running: boolean) {
+    setRunningIds((prev) => {
+      const next = new Set(prev);
+      if (running) next.add(id);
+      else next.delete(id);
+      return next;
     });
   }
 
-  async function handleExportExcel() {
-    await loadXLSX();
-    exportExcel();
-  }
+  useEffect(() => {
+    api.get("/projects").then((res) => {
+      setProjects(res.data);
+      if (res.data[0]) setProjectId(res.data[0].id);
+    });
+  }, []);
 
-  async function analyzeWithAI() {
-    setShowAI(true);
-    setAiLoading(true);
-    setAiAnalysis(null);
-    try {
-      const base = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : "/api";
-      const token = localStorage.getItem("qa_token");
-      const res = await fetch(`${base}/ai/analyze?project_id=${pid}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const json = await res.json();
-      setAiAnalysis(json.data ?? json);
-    } catch(e: any) {
-      setAiAnalysis(null);
-    } finally {
-      setAiLoading(false);
-    }
-  }
+  useEffect(() => {
+    if (!projectId) return;
+    api.get(`/test-cases?projectId=${projectId}`).then((res) => {
+      const list: TestCase[] = res.data;
+      setTestCases(list);
 
-    function exportHTML() {
-    const pri: Record<string,string> = {low:"Baixa",medium:"Média",high:"Alta",critical:"Crítica"};
-    const rows = filtered.map(tc => {
-      const mod = (modules as Module[])?.find(m => m.id === tc.module_id)?.name || "—";
-      return `<tr>
-        <td>${tc.id}</td>
-        <td>${tc.title}</td>
-        <td>${mod}</td>
-        <td>${pri[tc.priority]||tc.priority}</td>
-        <td style="white-space:pre-wrap">${tc.preconditions||"—"}</td>
-        <td style="white-space:pre-wrap">${tc.steps||"—"}</td>
-        <td style="white-space:pre-wrap">${tc.expected_result||"—"}</td>
-      </tr>`;
-    }).join("");
-    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
-    <title>Casos de Teste</title>
-    <style>*{box-sizing:border-box}body{font-family:Arial,sans-serif;padding:24px;color:#1E293B}
-    h1{font-size:20px;margin-bottom:16px;color:#1E3A5F}
-    table{width:100%;border-collapse:collapse;font-size:12px}
-    th{background:#1E3A5F;color:white;padding:8px 10px;text-align:left}
-    td{padding:7px 10px;border-bottom:1px solid #E5E7EB;vertical-align:top}
-    tr:nth-child(even) td{background:#F8FAFC}
-    @media print{body{padding:0}}</style></head><body>
-    <h1>Casos de Teste — ${currentProject?.name || ""}</h1>
-    <p style="font-size:12px;color:#64748B;margin-bottom:16px">Gerado em ${new Date().toLocaleString("pt-BR")} — ${filtered.length} caso(s)</p>
-    <table><thead><tr><th>ID</th><th>Título</th><th>Módulo</th><th>Prioridade</th><th>Pré-condições</th><th>Passos</th><th>Resultado Esperado</th></tr></thead>
-    <tbody>${rows}</tbody></table>
-    <div style="text-align:center;margin-top:24px">
-      <button onclick="window.print()" style="background:#1E3A5F;color:white;border:none;padding:10px 28px;border-radius:6px;font-size:14px;cursor:pointer">🖨️ Imprimir / Salvar PDF</button>
-    </div></body></html>`;
-   const blob = new Blob([html], {type:"text/html;charset=utf-8"});
-   const url = URL.createObjectURL(blob);
-   window.open(url, "_blank");
-    setShowExport(false);
-  }
-  const [saving,    setSaving]    = useState(false);
-  const [err,       setErr]       = useState<string | null>(null);
-
-  // --- Import Excel state ---
-  const [importStep,     setImportStep]     = useState<"idle"|"mapping"|"importing"|"done">("idle");
-  const [importFile,     setImportFile]     = useState<File | null>(null);
-  const [importCols,     setImportCols]     = useState<string[]>([]);
-  const [importPreview,  setImportPreview]  = useState<Record<string,string>[]>([]);
-  const [importTotal,    setImportTotal]    = useState(0);
-  const [importMapping,  setImportMapping]  = useState<Record<string,string>>({});
-  const [importResult,   setImportResult]   = useState<{success:number;errors:Array<{row:number;message:string}>}|null>(null);
-  const [importErr,      setImportErr]      = useState<string|null>(null);
-  const [importLoading,  setImportLoading]  = useState(false);
-  const [genLoading,     setGenLoading]     = useState(false);
-  const [genResult,      setGenResult]      = useState<{created:number;skipped:number}|null>(null);
-  const [selectedSugg,   setSelectedSugg]   = useState<Set<number>>(new Set());
-
-  const IMPORT_FIELDS = [
-    { key: "title",           label: "Título *",           required: true  },
-    { key: "module",          label: "Módulo",             required: false },
-    { key: "description",     label: "Descrição",          required: false },
-    { key: "preconditions",   label: "Pré-condições",      required: false },
-    { key: "steps",           label: "Passos",             required: false },
-    { key: "expected_result", label: "Resultado esperado", required: false },
-    { key: "priority",        label: "Prioridade",         required: false },
-  ];
-
-  function openImport() {
-    setImportStep("idle");
-    setImportFile(null);
-    setImportCols([]);
-    setImportPreview([]);
-    setImportMapping({});
-    setImportResult(null);
-    setImportErr(null);
-    document.getElementById("import-excel-input")?.click();
-  }
-
-  async function handleImportFileSelect(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImportFile(file);
-    setImportLoading(true);
-    setImportErr(null);
-    try {
-      const parsed = await testCasesApi.parseExcel(file);
-      setImportCols(parsed.columns || []);
-      setImportPreview(parsed.preview || []);
-      setImportTotal(parsed.total || 0);
-      // auto-map obvious columns
-      const autoMap: Record<string,string> = {};
-      const lower = (s: string) => s.toLowerCase().trim();
-      const HINTS: Record<string, string[]> = {
-        title:           ["título","titulo","title","nome","name","caso","test case"],
-        module:          ["módulo","modulo","module","área","area","categoria","feature"],
-        description:     ["descrição","descricao","description","desc","objetivo"],
-        preconditions:   ["pré-condições","pre-condicoes","preconditions","pré-condição","precondição","pre-requisitos","pré-requisitos"],
-        steps:           ["passos","steps","passo","procedimento","etapas"],
-        expected_result: ["resultado esperado","expected result","resultado","expected","resultado_esperado"],
-        priority:        ["prioridade","priority","prio"],
-      };
-      for (const [field, hints] of Object.entries(HINTS)) {
-        const match = parsed.columns.find((c: string) => hints.some(h => lower(c).includes(h)));
-        if (match) autoMap[field] = match;
+      // Restaura o último resultado de cada caso a partir do banco — sem
+      // isso, o resultado "sumia" toda vez que você saía e voltava pra
+      // essa tela (ele só existia na memória do navegador).
+      const restored: Record<string, RunResult> = {};
+      for (const tc of list) {
+        const last = tc.executions?.[0];
+        if (last && last.status !== "PENDING") {
+          restored[tc.id] = {
+            status: last.status as "PASSED" | "FAILED",
+            durationMs: last.durationMs || 0,
+            evidenceUrl: last.evidenceUrl || undefined,
+            loginScreenshotUrl: last.loginScreenshotUrl || undefined,
+            stepScreenshots: last.stepScreenshots || undefined,
+            videoUrl: last.videoUrl || undefined,
+            errorMessage: last.notes || undefined,
+            visualDiff:
+              last.visualDiffPercent != null
+                ? { diffPercent: last.visualDiffPercent, diffUrl: last.visualDiffUrl || undefined }
+                : null,
+          };
+        }
       }
-      setImportMapping(autoMap);
-      setImportStep("mapping");
-    } catch(err: any) {
-      setImportErr("Erro ao ler arquivo: " + (err.message || String(err)));
-    } finally {
-      setImportLoading(false);
-      e.target.value = "";
-    }
-  }
+      setResults(restored);
+    });
+    setSelectedIds(new Set());
+  }, [projectId]);
 
-  async function handleImportConfirm() {
-    if (!importFile || !pid) return;
-    setImportStep("importing");
-    setImportLoading(true);
-    setImportErr(null);
+  async function handleGenerate(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setGenerating(true);
     try {
-      const result = await testCasesApi.importExcel(importFile, pid, importMapping);
-      setImportResult(result);
-      setImportStep("done");
-      if (result.success > 0) refetch();
-    } catch(err: any) {
-      setImportErr("Erro na importação: " + (err.message || String(err)));
-      setImportStep("mapping");
-    } finally {
-      setImportLoading(false);
-    }
-  }
-
-  if (l1||l2) return <Loading />;
-  if (e1||e2) return <ErrorMsg msg={e1||e2} />;
-
-  const filtered = (cases||[]).filter(c => {
-    if (filterMod && String(c.module_id) !== filterMod) return false;
-    if (filterPri && c.priority !== filterPri)           return false;
-    if (filterCreator === "__none" ? !!c.created_by_name : (filterCreator && (c.created_by_name || "") !== filterCreator)) return false;
-    if (search && !c.title.toLowerCase().includes(search.toLowerCase()) &&
-        !String(c.id).includes(search)) return false;
-    return true;
-  });
-
-  const sortedCases = [...filtered].sort((a,b) => new Date(b.created_at||0).getTime() - new Date(a.created_at||0).getTime());
-  const totalPages = Math.ceil(sortedCases.length / pageSize);
-  const paged      = sortedCases.slice((page-1)*pageSize, page*pageSize);
-
-  function handleFilterChange(fn) {
-    fn();
-    setPage(1);
-  }
-
-  function buildCaseFields(title: string, moduleName: string): { description: string; steps: string; expected_result: string; priority: string } {
-    const t = title.toLowerCase();
-    // Determina prioridade pelo título
-    const priority =
-      t.includes("crítico") || t.includes("critico") || t.includes("falha") || t.includes("crash") || t.includes("segurança") || t.includes("seguranca") ? "critical" :
-      t.includes("inválid") || t.includes("invalido") || t.includes("erro") || t.includes("sem permissão") || t.includes("negad") ? "high" :
-      t.includes("editar") || t.includes("atualizar") || t.includes("excluir") || t.includes("deletar") ? "medium" : "medium";
-
-    // Detecta padrões comuns e monta campos
-    const isValidacao = t.includes("válid") || t.includes("valida") || t.includes("validar");
-    const isEdicao    = t.includes("editar") || t.includes("atualizar") || t.includes("alterar");
-    const isExclusao  = t.includes("excluir") || t.includes("deletar") || t.includes("remover");
-    const isCriacao   = t.includes("criar") || t.includes("cadastrar") || t.includes("adicionar") || t.includes("novo") || t.includes("nova");
-    const isListagem  = t.includes("listar") || t.includes("listagem") || t.includes("visualizar") || t.includes("exibir") || t.includes("consultar");
-    const isLogin     = t.includes("login") || t.includes("autenticação") || t.includes("autenticar") || t.includes("acesso") || t.includes("senha");
-    const isPermissao = t.includes("permissão") || t.includes("permissao") || t.includes("perfil") || t.includes("acesso negado") || t.includes("sem acesso");
-
-    let description = `Verificar o comportamento do sistema ao ${title.toLowerCase()}.`;
-    let steps = "";
-    let expected_result = "";
-
-    if (isLogin) {
-      steps = "1. Acesse a página de login\n2. Informe as credenciais\n3. Clique em \"Entrar\"";
-      expected_result = isValidacao && (t.includes("inválid") || t.includes("incorret") || t.includes("errada"))
-        ? "O sistema exibe mensagem de erro informando credenciais inválidas e não realiza o login."
-        : "O sistema autentica o usuário e redireciona para a página inicial.";
-    } else if (isPermissao) {
-      steps = `1. Acesse o sistema com um usuário sem permissão para ${moduleName.toLowerCase()}\n2. Tente acessar a funcionalidade\n3. Observe o comportamento`;
-      expected_result = "O sistema exibe mensagem de acesso negado e não permite a operação.";
-    } else if (isExclusao) {
-      steps = `1. Acesse o módulo ${moduleName}\n2. Selecione o registro desejado\n3. Clique em excluir\n4. Confirme a exclusão`;
-      expected_result = "O sistema exclui o registro e exibe mensagem de sucesso. O item não aparece mais na listagem.";
-    } else if (isEdicao) {
-      steps = `1. Acesse o módulo ${moduleName}\n2. Selecione o registro desejado\n3. Clique em editar\n4. Altere os campos necessários\n5. Salve as alterações`;
-      expected_result = "O sistema salva as alterações com sucesso e exibe os dados atualizados.";
-    } else if (isCriacao) {
-      steps = `1. Acesse o módulo ${moduleName}\n2. Clique em novo / adicionar\n3. Preencha os campos obrigatórios\n4. Salve o registro`;
-      expected_result = "O sistema salva o novo registro com sucesso e exibe-o na listagem.";
-    } else if (isListagem) {
-      steps = `1. Acesse o módulo ${moduleName}\n2. Observe os registros exibidos\n3. Aplique filtros se disponíveis`;
-      expected_result = "O sistema exibe corretamente a listagem de registros com as informações esperadas.";
-    } else if (isValidacao) {
-      steps = `1. Acesse o módulo ${moduleName}\n2. Tente realizar a ação com dados inválidos ou em branco\n3. Observe o comportamento do sistema`;
-      expected_result = "O sistema exibe mensagem de validação adequada e não prossegue com a operação inválida.";
-    } else {
-      steps = `1. Acesse o módulo ${moduleName}\n2. Execute a ação: ${title}\n3. Observe o resultado`;
-      expected_result = "O sistema executa a ação corretamente e apresenta o resultado esperado sem erros.";
-    }
-
-    return { description, steps, expected_result, priority };
-  }
-
-  async function generateSuggestedCases(indices: number[]) {
-    if (!aiAnalysis?.suggestions?.length || !pid) return;
-    setGenLoading(true); setGenResult(null);
-    let created = 0; let skipped = 0;
-    const modList = [...(modules || [])];
-    async function getOrCreateMod(name: string): Promise<number | null> {
-      const trimmed = name.trim();
-      if (!trimmed) return null;
-      const existing = modList.find(m => m.name.toLowerCase() === trimmed.toLowerCase());
-      if (existing) return existing.id;
-      try {
-        const novo = await modulesApi.create({ name: trimmed, project_id: Number(pid) });
-        modList.push(novo as any); return (novo as any).id;
-      } catch { return null; }
-    }
-    const toCreate = indices.map(i => aiAnalysis.suggestions[i]).filter(Boolean);
-    for (const s of toCreate) {
-      const clean = s.replace(/<[^>]+>/g, "");
-      const match = clean.match(/^\*?\*?([^*]+)\*?\*?\s*[—–-]\s*(.+)$/);
-      if (!match) { skipped++; continue; }
-      const moduleName = match[1].trim();
-      const title = match[2].replace(/^(Adicionar caso para:|Criar caso para:|Adicionar:|Criar:)\s*/i, "").trim();
-      if (!title) { skipped++; continue; }
-      if ((cases || []).find(c => c.title.toLowerCase() === title.toLowerCase())) { skipped++; continue; }
-      const module_id = await getOrCreateMod(moduleName);
-      if (!module_id) { skipped++; continue; }
-      const fields = buildCaseFields(title, moduleName);
-      try {
-        await testCasesApi.create({ title, module_id, priority: fields.priority,
-          description: fields.description, steps: fields.steps, expected_result: fields.expected_result });
-        created++;
-      } catch { skipped++; }
-    }
-    setGenResult({ created, skipped }); setGenLoading(false);
-    if (created > 0) {
-      refetch();
-      // Remove created suggestions from the list immediately
-      setAiAnalysis((prev: any) => {
-        if (!prev?.suggestions) return prev;
-        const remaining = prev.suggestions.filter((_: any, i: number) => !indices.includes(i));
-        return { ...prev, suggestions: remaining };
+      const { data } = await api.post("/ai/generate-test-cases", {
+        requirementText,
+        projectId,
+        module: moduleInput.trim() || undefined,
+        save: true,
       });
-      setSelectedSugg(new Set());
+      setTestCases((prev) => [...data.testCases, ...prev]);
+      setRequirementText("");
+    } catch (err: any) {
+      setError(err?.response?.data?.error || "Erro ao gerar casos de teste");
+    } finally {
+      setGenerating(false);
     }
   }
 
-  async function handleSave(form: TestCaseFormData) {
-    setSaving(true); setErr(null);
+  async function handleStartRecording() {
+    if (!projectId) return;
+    setRecordError(null);
+    setRecordedScript(null);
+    setRecordedSteps(null);
+    setRecordResult(null);
+    setRecordWarnings([]);
+    setRecordInfo(null);
+    setPartName("");
+    setRecordingStatus("recording");
     try {
-      if (modal.mode==="create") await testCasesApi.create(form);
-      else                        await testCasesApi.update(modal.item.id, form);
-      setModal(null); refetch();
-    } catch(e) { setErr(e.message); }
-    finally { setSaving(false); }
-  }
-
-  async function handleDelete(id: number) {
-    try {
-      await testCasesApi.delete(id);
-      setConfirm(null);
-      setErr(null);
-      refetch();
-    } catch(e: any) {
-      setConfirm(null);
-      setErr("Não foi possível excluir o caso. Ele pode já ter sido removido.");
-      refetch();
+      const { data } = await api.post("/test-cases/record", { projectId, skipLogin: recordSkipLogin });
+      setRecordingSessionId(data.sessionId);
+      setRecordUsedSkipLogin(!!data.usedSkipLogin);
+      if (data.loginWarning) {
+        setRecordError(
+          `⚠ Login automático não confirmado (${data.loginWarning}) — a gravação já começou mesmo assim, confira se caiu na tela certa.`
+        );
+      }
+    } catch (err: any) {
+      setRecordError(apiErrorMessage(err, "Erro ao iniciar gravação"));
+      setRecordingStatus("error");
     }
   }
 
-  async function openDetail(tc: TestCase) {
-    setDetail(tc);
-    setDetailTab("info");
-    setActivity([]);
-    setActLoading(true);
+  async function handleTogglePause() {
+    if (!recordingSessionId) return;
     try {
-      const rows = await testCasesApi.getActivity(tc.id) as ActivityEntry[];
-      setActivity(Array.isArray(rows) ? rows : (rows as any)?.data ?? []);
-    } catch(_) {}
-    finally { setActLoading(false); }
+      const { data } = await api.post(`/test-cases/record/${recordingSessionId}/pause`, { paused: !recordInfo?.paused });
+      setRecordInfo(data);
+    } catch (err: any) {
+      setRecordError(apiErrorMessage(err, "Não consegui pausar/retomar"));
+    }
   }
+
+  async function handleNewPart() {
+    if (!recordingSessionId) return;
+    try {
+      const { data } = await api.post(`/test-cases/record/${recordingSessionId}/part`, { name: partName });
+      setRecordInfo(data);
+      setPartName("");
+    } catch (err: any) {
+      setRecordError(apiErrorMessage(err, "Não consegui marcar a parte"));
+    }
+  }
+
+  function applyRecordResult(data: any) {
+    setRecordedSteps(data.steps);
+    setRecordedScript(data.automationScript);
+    setRecordWarnings(Array.isArray(data.warnings) ? data.warnings : []);
+    setRecordResult({
+      actions: data.actions || [],
+      finalTitle: data.finalTitle,
+      finalUrl: data.finalUrl,
+      parts: Array.isArray(data.parts) ? data.parts : [],
+    });
+  }
+
+  async function handleStopRecording() {
+    if (!recordingSessionId) return;
+    try {
+      const { data } = await api.post(`/test-cases/record/${recordingSessionId}/stop`, { projectId, pacing: recordPacing });
+      applyRecordResult(data);
+      setSaveParts((data.parts?.length || 0) > 1);
+      setSaveWhole(true);
+      setRecordingStatus("done");
+    } catch (err: any) {
+      setRecordError(apiErrorMessage(err, "Erro ao encerrar gravação"));
+      setRecordingStatus("error");
+    }
+  }
+
+  // Liga/desliga "manter o ritmo": refaz o script a partir das ações gravadas
+  async function handleRebuild(pacing: boolean) {
+    setRecordPacing(pacing);
+    if (!recordResult) return;
+    try {
+      const { data } = await api.post("/test-cases/record/build", {
+        projectId,
+        actions: recordResult.actions,
+        finalTitle: recordResult.finalTitle,
+        finalUrl: recordResult.finalUrl,
+        pacing,
+      });
+      applyRecordResult(data);
+    } catch (err: any) {
+      setRecordError(apiErrorMessage(err, "Erro ao refazer o script"));
+    }
+  }
+
+  async function handleCancelRecording() {
+    if (recordingSessionId && recordingStatus === "recording") {
+      await api.post(`/test-cases/record/${recordingSessionId}/cancel`).catch(() => {});
+    }
+    setRecordingSessionId(null);
+    setRecordingStatus("idle");
+    setRecordedScript(null);
+    setRecordedSteps(null);
+    setRecordResult(null);
+    setRecordInfo(null);
+    setRecordError(null);
+  }
+
+  async function handleSaveRecording() {
+    if (!recordedScript || !recordedSteps || !recordTitle.trim()) return;
+    const parts = recordResult?.parts || [];
+    const multi = parts.length > 1;
+    if (!saveWhole && !(multi && saveParts)) {
+      setRecordError("Marque pelo menos uma opção para salvar.");
+      return;
+    }
+    setSavingRecording(true);
+    try {
+      let created: any[];
+      if (!multi) {
+        const { data } = await api.post("/test-cases/record/save", {
+          projectId,
+          module: recordModule.trim() || undefined,
+          title: recordTitle.trim(),
+          steps: recordedSteps,
+          automationScript: recordedScript,
+          usedSkipLogin: recordUsedSkipLogin,
+        });
+        created = [data];
+      } else {
+        const items: any[] = [];
+        if (saveWhole) items.push({ name: "__whole__", steps: recordedSteps, automationScript: recordedScript });
+        if (saveParts) parts.forEach((pt) => items.push({ name: pt.name, steps: pt.steps, automationScript: pt.automationScript }));
+        const { data } = await api.post("/test-cases/record/save-parts", {
+          projectId,
+          module: recordModule.trim() || undefined,
+          title: recordTitle.trim(),
+          usedSkipLogin: recordUsedSkipLogin,
+          items,
+        });
+        created = data;
+      }
+      setTestCases((prev) => [...created.slice().reverse(), ...prev]);
+      setRecordingStatus("idle");
+      setRecordedScript(null);
+      setRecordedSteps(null);
+      setRecordResult(null);
+      setRecordingSessionId(null);
+      setRecordTitle("");
+      setRecordModule("");
+      setRecordError(null);
+    } catch (err: any) {
+      setRecordError(apiErrorMessage(err, "Erro ao salvar caso de teste gravado"));
+    } finally {
+      setSavingRecording(false);
+    }
+  }
+
+  async function handleImportDevtoolsRecording(e: FormEvent) {
+    e.preventDefault();
+    setDevtoolsResult(null);
+    setDevtoolsImporting(true);
+    try {
+      const { data } = await api.post("/test-cases/import-devtools-recording", {
+        projectId,
+        module: devtoolsModule.trim() || undefined,
+        title: devtoolsTitle.trim(),
+        recordingJson: devtoolsJson,
+      });
+      setTestCases((prev) => [data, ...prev]);
+      setDevtoolsResult("✅ Caso de teste criado com sucesso!");
+      setDevtoolsJson("");
+      setDevtoolsTitle("");
+      setDevtoolsModule("");
+    } catch (err: any) {
+      setDevtoolsResult(`❌ ${err?.response?.data?.error || "Erro ao importar gravação"}`);
+    } finally {
+      setDevtoolsImporting(false);
+    }
+  }
+
+  async function handleImport(e: FormEvent) {
+    e.preventDefault();
+    setImportResult(null);
+    setImporting(true);
+    try {
+      const { data } = await api.post("/test-cases/import", {
+        projectId,
+        module: importModule.trim() || undefined,
+        documentText: importText,
+        generateE2E: importGenerateE2E,
+      });
+      setTestCases((prev) => [...data.testCases, ...prev]);
+      setImportResult(`✅ ${data.imported} caso(s) de teste importado(s) com sucesso.`);
+      setImportText("");
+    } catch (err: any) {
+      setImportResult(`❌ ${err?.response?.data?.error || "Erro ao importar documento"}`);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function fileToBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        // reader.result vem como "data:...;base64,AAAA" — pega só a parte depois da vírgula
+        const result = reader.result as string;
+        resolve(result.split(",")[1] || "");
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleImportExcel(e: FormEvent) {
+    e.preventDefault();
+    if (!excelFile) return;
+    setExcelResult(null);
+    setExcelImporting(true);
+    try {
+      const fileBase64 = await fileToBase64(excelFile);
+      const { data } = await api.post("/test-cases/import-excel", {
+        projectId,
+        module: excelModule.trim() || undefined,
+        fileBase64,
+        generateE2E: excelGenerateE2E,
+      });
+      setTestCases((prev) => [...data.testCases, ...prev]);
+      const warningsText = data.warnings?.length ? ` (${data.warnings.length} aviso(s), veja detalhes)` : "";
+      setExcelResult(`✅ ${data.imported} caso(s) de teste importado(s) da planilha.${warningsText}`);
+      setExcelFile(null);
+    } catch (err: any) {
+      const warnings = err?.response?.data?.warnings;
+      const warningsText = warnings?.length ? ` — ${warnings.join(" ")}` : "";
+      setExcelResult(`❌ ${err?.response?.data?.error || "Erro ao importar planilha"}${warningsText}`);
+    } finally {
+      setExcelImporting(false);
+    }
+  }
+
+  async function handleGenerateAutomation(id: string) {
+    markRunning(id, true);
+    setRunErrors((prev) => ({ ...prev, [id]: "" }));
+    try {
+      const { data } = await api.post(`/test-cases/${id}/generate-automation`);
+      setTestCases((prev) => prev.map((tc) => (tc.id === id ? data : tc)));
+    } catch (err: any) {
+      setRunErrors((prev) => ({ ...prev, [id]: err?.response?.data?.error || "Erro ao gerar automação" }));
+    } finally {
+      markRunning(id, false);
+    }
+  }
+
+  async function handleExecute(id: string, live?: boolean) {
+    markRunning(id, true);
+    setRunErrors((prev) => ({ ...prev, [id]: "" }));
+    try {
+      const { data } = await api.post(`/test-cases/${id}/execute`, live ? { live: true, slowMo: liveSlowMo } : { live: false });
+      if (live) {
+        setLiveExecutionId(id);
+        setLiveFrame(null);
+        connectLiveStream(data.execution.id);
+      }
+      pollExecution(data.execution.id, id, live ? data.execution.id : undefined);
+    } catch (err: any) {
+      setRunErrors((prev) => ({ ...prev, [id]: err?.response?.data?.error || "Erro ao executar" }));
+      markRunning(id, false);
+    }
+  }
+
+  function connectLiveStream(executionId: string) {
+    liveWsRef.current?.close();
+    const ws = new WebSocket(liveWsUrl(executionId));
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "frame") {
+          setLiveFrame(`data:image/jpeg;base64,${msg.data}`);
+        }
+      } catch {
+        // frame malformado — ignora e espera o próximo
+      }
+    };
+    liveWsRef.current = ws;
+  }
+
+  function closeLiveStream() {
+    liveWsRef.current?.close();
+    liveWsRef.current = null;
+    setLiveExecutionId(null);
+    setLiveFrame(null);
+  }
+
+  // A execução roda em background (fila Redis/BullMQ), então aqui só
+  // ficamos perguntando o status até sair de PENDING. Cada caso de teste
+  // faz seu próprio polling independente — por isso vários rodam juntos
+  // sem travar uns nos outros.
+  function pollExecution(executionId: string, testCaseId: string, liveId?: string) {
+    let consecutiveErrors = 0;
+    const MAX_CONSECUTIVE_ERRORS = 5; // ~7.5s de rede soluçando antes de desistir de vez
+
+    const interval = setInterval(async () => {
+      try {
+        const { data } = await api.get(`/executions/${executionId}`);
+        consecutiveErrors = 0;
+        if (data.status !== "PENDING") {
+          clearInterval(interval);
+          setResults((prev) => ({
+            ...prev,
+            [testCaseId]: {
+              status: data.status,
+              durationMs: data.durationMs,
+              evidenceUrl: data.evidenceUrl,
+              loginScreenshotUrl: data.loginScreenshotUrl,
+              stepScreenshots: data.stepScreenshots,
+              videoUrl: data.videoUrl,
+              errorMessage: data.notes,
+              visualDiff:
+                data.visualDiffPercent != null
+                  ? { diffPercent: data.visualDiffPercent, diffUrl: data.visualDiffUrl }
+                  : null,
+            },
+          }));
+          markRunning(testCaseId, false);
+          if (liveId) closeLiveStream();
+        }
+      } catch {
+        consecutiveErrors++;
+        if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          clearInterval(interval);
+          setRunErrors((prev) => ({
+            ...prev,
+            [testCaseId]: "Erro ao consultar o status da execução (várias tentativas falharam)",
+          }));
+          markRunning(testCaseId, false);
+          if (liveId) closeLiveStream();
+        }
+        // erro isolado — tenta de novo no próximo tick, sem desistir na primeira falha
+      }
+    }, 1500);
+  }
+
+  async function handleSetBaseline(id: string) {
+    markRunning(id, true);
+    setRunErrors((prev) => ({ ...prev, [id]: "" }));
+    try {
+      const { data } = await api.post(`/test-cases/${id}/set-baseline`);
+      setTestCases((prev) => prev.map((tc) => (tc.id === id ? data : tc)));
+    } catch (err: any) {
+      setRunErrors((prev) => ({ ...prev, [id]: err?.response?.data?.error || "Erro ao definir baseline" }));
+    } finally {
+      markRunning(id, false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm("Excluir este caso de teste? Essa ação não pode ser desfeita.")) return;
+    try {
+      await api.delete(`/test-cases/${id}`);
+      setTestCases((prev) => prev.filter((tc) => tc.id !== id));
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.error || "Erro ao excluir o caso de teste. Tenta de novo.");
+    }
+  }
+
+  function openScriptEditor(tc: TestCase) {
+    setEditingScriptId(tc.id);
+    setScriptDraft(tc.automationScript || "");
+  }
+
+  async function handleSaveScript(id: string) {
+    setSavingScript(true);
+    try {
+      const { data } = await api.put(`/test-cases/${id}`, {
+        automationScript: scriptDraft,
+        isAutomated: true,
+      });
+      setTestCases((prev) => prev.map((tc) => (tc.id === id ? { ...tc, ...data } : tc)));
+      setEditingScriptId(null);
+    } catch (err: any) {
+      setRunErrors((prev) => ({ ...prev, [id]: err?.response?.data?.error || "Erro ao salvar script" }));
+    } finally {
+      setSavingScript(false);
+    }
+  }
+
+  async function handleSetModule(id: string) {
+    const current = testCases.find((tc) => tc.id === id)?.module || "";
+    const value = window.prompt("Nome do módulo (ex: Login, Cadastro, Checkout):", current);
+    if (value === null) return; // cancelou
+    try {
+      const { data } = await api.put(`/test-cases/${id}`, { module: value.trim() || null });
+      setTestCases((prev) => prev.map((tc) => (tc.id === id ? { ...tc, module: data.module } : tc)));
+    } catch (err: any) {
+      alert(err?.response?.data?.error || "Erro ao salvar o módulo. Tenta de novo.");
+    }
+  }
+
+  async function handleSetStartPath(id: string) {
+    const current = testCases.find((tc) => tc.id === id)?.startPath || "";
+    const value = window.prompt(
+      "Caminho direto dessa tela (ex: /cadastro). O script já começa navegando pra lá:",
+      current
+    );
+    if (value === null) return; // cancelou
+    const trimmed = value.trim();
+    const normalized = trimmed && !trimmed.startsWith("/") ? `/${trimmed}` : trimmed;
+    try {
+      const { data } = await api.put(`/test-cases/${id}`, { startPath: normalized || null });
+      setTestCases((prev) => prev.map((tc) => (tc.id === id ? { ...tc, startPath: data.startPath } : tc)));
+    } catch (err: any) {
+      alert(err?.response?.data?.error || "Erro ao salvar o link direto. Tenta de novo.");
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAllAutomated() {
+    setSelectedIds(new Set(testCases.filter((tc) => tc.isAutomated).map((tc) => tc.id)));
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
+
+  async function handleToggleRegression(id: string) {
+    const tc = testCases.find((t) => t.id === id);
+    if (!tc) return;
+    const current = tc.tags || [];
+    const newTags = current.includes("regressivo")
+      ? current.filter((t) => t !== "regressivo")
+      : [...current, "regressivo"];
+    try {
+      const { data } = await api.put(`/test-cases/${id}`, { tags: newTags });
+      setTestCases((prev) => prev.map((t) => (t.id === id ? { ...t, tags: data.tags } : t)));
+    } catch (err: any) {
+      alert(err?.response?.data?.error || "Erro ao salvar. Tenta de novo.");
+    }
+  }
+
+  // Liga/desliga se ESSE caso deve usar o login automático do projeto na
+  // hora de executar, mesmo sendo um caso gravado. Útil quando a gravação
+  // capturou os passos de login mas você prefere deixar o projeto cuidar
+  // disso (ex: pra não precisar regravar se a senha mudar).
+  async function handleToggleAutoLogin(id: string) {
+    const tc = testCases.find((t) => t.id === id);
+    if (!tc) return;
+    const current = tc.tags || [];
+    const newTags = current.includes("auto-login")
+      ? current.filter((t) => t !== "auto-login")
+      : [...current, "auto-login"];
+    try {
+      const { data } = await api.put(`/test-cases/${id}`, { tags: newTags });
+      setTestCases((prev) => prev.map((t) => (t.id === id ? { ...t, tags: data.tags } : t)));
+    } catch (err: any) {
+      alert(err?.response?.data?.error || "Erro ao salvar. Tenta de novo.");
+    }
+  }
+
+  // Roda todos os casos selecionados de uma vez, em paralelo — cada um
+  // enfileira seu próprio job e faz seu próprio polling. Aceita uma lista
+  // direta de ids (usado pelo botão "Executar regressivos do módulo"),
+  // ou usa a seleção manual por checkbox se não vier nada.
+  async function handleBatchExecute(idsOverride?: string[]) {
+    const source = idsOverride || Array.from(selectedIds);
+    const ids = source.filter((id) => testCases.find((tc) => tc.id === id)?.isAutomated);
+    if (ids.length === 0) return;
+    setSelectedIds(new Set(ids));
+    setBatchTotal(ids.length);
+    await Promise.all(ids.map((id) => handleExecute(id)));
+  }
+
+  // Junta os selecionados (na ordem de seleção) num único teste de ponta a ponta
+  const [exportIds, setExportIds] = useState<string[] | null>(null);
+  function handleExportSelected() {
+    const ids = Array.from(selectedIds).filter((id) => testCases.find((tc) => tc.id === id)?.isAutomated);
+    setExportIds(ids);
+  }
+
+  async function handleCompose() {
+    const ids = Array.from(selectedIds).filter((id) => testCases.find((tc) => tc.id === id)?.isAutomated);
+    if (ids.length < 2) {
+      window.alert("Selecione pelo menos 2 testes automatizados. Eles rodam na ordem em que você os selecionou.");
+      return;
+    }
+    const title = window.prompt("Nome do teste de ponta a ponta:", "Fluxo completo");
+    if (!title || !title.trim()) return;
+    setComposing(true);
+    try {
+      const { data } = await api.post("/test-cases/compose", { ids, title: title.trim() });
+      setTestCases((prev) => [data, ...prev]);
+      setSelectedIds(new Set());
+    } catch (err: any) {
+      window.alert(apiErrorMessage(err, "Não consegui juntar os testes"));
+    } finally {
+      setComposing(false);
+    }
+  }
+
+  const selectedCount = selectedIds.size;
+  const batchInProgress = batchTotal > 0 && Array.from(selectedIds).some((id) => runningIds.has(id));
+  const batchDoneCount = Array.from(selectedIds).filter((id) => results[id] && !runningIds.has(id)).length;
+  const batchPassed = Array.from(selectedIds).filter((id) => results[id]?.status === "PASSED").length;
+  const batchFailed = Array.from(selectedIds).filter((id) => results[id]?.status === "FAILED").length;
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h1>Casos de Teste</h1>
-        <div style={{display:"flex",gap:8,alignItems:"center",position:"relative"}}>
-          <div style={{position:"relative"}}>
-            <button className="btn" onClick={()=>setShowExport(v=>!v)}
-              style={{background:"#1E3A5F",color:"white",border:"none",fontWeight:600}}>
-              ⬇ Exportar ▾
-            </button>
-            {showExport && (
-              <>
-              <div onClick={()=>setShowExport(false)} style={{position:"fixed",inset:0,zIndex:99,background:"rgba(0,0,0,0.3)"}} />
-              <div style={{position:"absolute",right:0,top:"110%",background:"#ffffff",
-                border:"1px solid #E5E7EB",borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,.2)",
-                zIndex:100,minWidth:160,overflow:"hidden"}}>
-                <button onClick={handleExportExcel}
-                  onMouseEnter={e=>(e.currentTarget.style.background="#EEF2F7")}
-                  onMouseLeave={e=>(e.currentTarget.style.background="none")}
-                  style={{display:"block",width:"100%",padding:"10px 16px",textAlign:"left",
-                    background:"#ffffff",border:"none",cursor:"pointer",fontSize:13,color:"#111827"}}>
-                  📊 Excel (.xlsx)
-                </button>
-                <button onClick={exportHTML}
-                  onMouseEnter={e=>(e.currentTarget.style.background="#EEF2F7")}
-                  onMouseLeave={e=>(e.currentTarget.style.background="none")}
-                  style={{display:"block",width:"100%",padding:"10px 16px",textAlign:"left",
-                    background:"#ffffff",border:"none",cursor:"pointer",fontSize:13,color:"#111827"}}>
-                  📄 HTML + PDF
-                </button>
-              </div>
-              </>
-            )}
-          </div>
-          <button className="btn" onClick={analyzeWithAI}
-            style={{background:"#7C3AED",color:"white",border:"none",fontWeight:600}}>
-            🎯 Relatório de Gaps
+    <div>
+      <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-100 flex items-center gap-3">
+            Casos de Teste <AIModeBadge />
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">Crie, organize e execute a automação dos seus testes.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <select
+            className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none"
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <button
+            onClick={() => setShowCreatePanel((s) => !s)}
+            className="bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium px-4 py-2 rounded-lg whitespace-nowrap"
+          >
+            {showCreatePanel ? "Fechar" : "+ Novo caso de teste"}
           </button>
-          {!isViewer && (
-            <>
-              <input id="import-excel-input" type="file" accept=".xlsx,.xls" style={{display:"none"}} onChange={handleImportFileSelect} />
-              <button className="btn" onClick={openImport} title="Importar casos de teste via Excel"
-                style={{background:"#059669",color:"white",border:"none",fontWeight:600}}>
-                {importLoading ? "⏳" : "⬆"} Importar Excel
-              </button>
-              <button data-testid="btn-novo-caso" className="btn btn-primary" onClick={() => setModal({mode:"create"})}>+ Novo caso</button>
-            </>
-          )}
         </div>
       </div>
-      {err && <ErrorMsg msg={err} />}
 
-      <div style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
-        <input value={search} onChange={e=>{ setSearch(e.target.value); setPage(1); }}
-          placeholder="🔍 Buscar por título ou ID..."
-          style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13,minWidth:200,flex:1}} />
-        <select value={filterMod} onChange={e=>{ setFilterMod(e.target.value); setPage(1); }}
-          style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
-          <option value="">Todos os módulos</option>
-          {(modules||[]).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
-        <select value={filterPri} onChange={e=>{ setFilterPri(e.target.value); setPage(1); }}
-          style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
-          <option value="">Todas as prioridades</option>
-          {PRI_OPTS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-        <select value={filterCreator} onChange={e=>{ setFilterCreator(e.target.value); setPage(1); }}
-          style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
-          <option value="">Criado por</option>
-          {Array.from(new Set((cases||[]).map(c=>c.created_by_name).filter(Boolean))).sort((a,b)=>String(a).localeCompare(String(b),"pt-BR")).map(n=><option key={String(n)} value={String(n)}>{n}</option>)}
-          {(cases||[]).some(c=>!c.created_by_name) && <option value="__none">(sem autor)</option>}
-        </select>
-        {(search||filterMod||filterPri||filterCreator) && (
-          <button className="btn btn-sm" onClick={()=>{ setSearch(""); setFilterMod(""); setFilterPri(""); setFilterCreator(""); setPage(1); }}>✕ Limpar</button>
-        )}
-        <span style={{fontSize:12,color:"var(--text-muted)",alignSelf:"center"}}>{filtered.length} caso(s)</span>
-      </div>
+      {showCreatePanel && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl mb-6 overflow-hidden">
+          <div className="flex overflow-x-auto border-b border-slate-800">
+            {([
+              { key: "ai", label: "🤖 Gerar com IA" },
+              { key: "record", label: "🔴 Gravar ao vivo" },
+              { key: "import", label: "📄 Importar documento" },
+              { key: "excel", label: "📊 Importar planilha Excel" },
+              { key: "devtools", label: "📥 Importar do DevTools" },
+            ] as const).map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setCreateTab(tab.key)}
+                className={`px-4 py-3 text-sm whitespace-nowrap border-b-2 transition-colors ${
+                  createTab === tab.key
+                    ? "border-indigo-500 text-slate-100"
+                    : "border-transparent text-slate-500 hover:text-slate-300"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-      <div className="card">
-        {!filtered.length ? <Empty icon="📋" text="Nenhum caso encontrado." /> : (
+          <div className="p-5">
+          {createTab === "ai" && (
+      <form onSubmit={handleGenerate}>
+        <div className="text-xs text-slate-500 mb-3">
+          Descreva o requisito/funcionalidade e a IA gera casos de teste (happy path, negativos e edge cases) automaticamente.
+        </div>
+        <input
+          className="w-full mb-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+          placeholder="Módulo (opcional) — ex: Login, Cadastro, Checkout. Ajuda a organizar os bugs depois."
+          value={moduleInput}
+          onChange={(e) => setModuleInput(e.target.value)}
+        />
+        <textarea
+          className="w-full mb-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+          placeholder="Ex: Tela de cadastro com nome, email e senha. Email deve ser único e senha deve ter no mínimo 8 caracteres."
+          rows={3}
+          value={requirementText}
+          onChange={(e) => setRequirementText(e.target.value)}
+          required
+        />
+        {error && <div className="text-sm text-red-400 mb-3">{error}</div>}
+        <button
+          disabled={generating || !projectId}
+          className="bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+        >
+          {generating ? "Gerando..." : "Gerar Casos de Teste"}
+        </button>
+      </form>
+          )}
+
+          {createTab === "devtools" && (
+      <div>
+        <div className="text-xs text-slate-500 mb-1">
+          Outra forma de gravar, usando a ferramenta nativa do Chrome — você testa no seu navegador normal, sem
+          nenhuma transmissão remota envolvida.
+        </div>
+        {true && (
           <>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>ID</th><th>Título</th><th>Módulo</th><th>Prioridade</th><th>Responsável</th><th>Criado em</th><th></th></tr>
-                </thead>
-                <tbody>
-                  {paged.map(c => (
-                    <tr key={c.id}>
-                      <td>
-                        <button onClick={() => openDetail(c)}
-                          style={{background:"none",border:"none",cursor:"pointer",
-                            color:"var(--accent)",fontWeight:700,fontSize:13,padding:0}}>
-                          {c.id}
-                        </button>
-                      </td>
-                      <td style={{fontWeight:500,maxWidth:280}}>
-                        <button onClick={() => openDetail(c)}
-                          style={{background:"none",border:"none",cursor:"pointer",
-                            color:"var(--text)",textAlign:"left",fontSize:13,padding:0}}>
-                          {c.title}
-                        </button>
-                      </td>
-                      <td><span className="badge badge-active">{c.module_name}</span></td>
-                      <td><Priority v={c.priority} /></td>
-                      <td style={{fontSize:12,color:"var(--text-muted)"}}>{c.assigned_to_name||"—"}</td>
-                      <td style={{color:"var(--text-muted)"}}>{new Date(c.created_at).toLocaleDateString("pt-BR")}</td>
-                      <td>
-                        {!isViewer && (
-                          <div className="actions">
-                            <button className="btn btn-sm" onClick={() => setModal({mode:"edit",item:c})}>✏</button>
-                            {canManage && (
-                              <button className="btn btn-sm btn-danger" onClick={() => { setErr(null); setConfirm(c); }}>🗑</button>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination page={page} totalPages={totalPages} total={filtered.length} onChange={p=>{setPage(p)}} pageSize={pageSize} onPageSizeChange={s=>{setPageSize(s);setPage(1)}} />
+            <ol className="text-xs text-slate-500 list-decimal list-inside space-y-1 mt-3 mb-4">
+              <li>No site que você quer testar, aperta <strong className="text-slate-300">F12</strong></li>
+              <li>
+                Vai na aba <strong className="text-slate-300">Recorder</strong> (se não aparecer, clica em ⋮ →
+                More tools → Recorder)
+              </li>
+              <li>Clica em "Create a new recording" → dá um nome → "Start recording"</li>
+              <li>Faz o teste manualmente (login, clicar, preencher, salvar...)</li>
+              <li>Clica em "End recording"</li>
+              <li>Clica no ícone de exportar → <strong className="text-slate-300">"Export as JSON"</strong></li>
+              <li>Abre o arquivo baixado, copia todo o conteúdo, e cola aqui embaixo</li>
+            </ol>
+            <form onSubmit={handleImportDevtoolsRecording}>
+              <input
+                className="w-full mb-2 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-500"
+                placeholder="Título do caso de teste"
+                value={devtoolsTitle}
+                onChange={(e) => setDevtoolsTitle(e.target.value)}
+                required
+              />
+              <input
+                className="w-full mb-2 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-500"
+                placeholder="Módulo (opcional)"
+                value={devtoolsModule}
+                onChange={(e) => setDevtoolsModule(e.target.value)}
+              />
+              <textarea
+                className="w-full mb-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono outline-none focus:border-emerald-500"
+                placeholder="Cole aqui o JSON exportado do DevTools Recorder..."
+                rows={8}
+                value={devtoolsJson}
+                onChange={(e) => setDevtoolsJson(e.target.value)}
+                required
+              />
+              {devtoolsResult && <div className="text-sm mb-3">{devtoolsResult}</div>}
+              <button
+                disabled={devtoolsImporting || !projectId}
+                className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+              >
+                {devtoolsImporting ? "Importando..." : "Importar gravação"}
+              </button>
+            </form>
           </>
         )}
       </div>
+          )}
 
-      {detail && (
-        <div className="modal-overlay" onClick={(e: any) => e.target===e.currentTarget && setDetail(null)}>
-          <div className="modal" style={{maxWidth:620}}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16}}>
-              <div>
-                <div style={{fontSize:12,color:"var(--accent)",fontWeight:600,marginBottom:4}}>
-                  ID #{(detail as any).id} — {(detail as any).module_name}
-                </div>
-                <h3 style={{margin:0}}>{(detail as any).title}</h3>
-              </div>
-              <Priority v={(detail as any).priority} />
-            </div>
-            <div style={{display:"flex",gap:4,marginBottom:16,borderBottom:"1px solid var(--border)",paddingBottom:0}}>
-              {["info","historico"].map(tab => (
-                <button key={tab} onClick={() => setDetailTab(tab)}
-                  style={{padding:"6px 16px",border:"none",background:"none",cursor:"pointer",
-                    fontSize:13,fontWeight:detailTab===tab?600:400,
-                    color:detailTab===tab?"var(--accent)":"var(--text-muted)",
-                    borderBottom:detailTab===tab?"2px solid var(--accent)":"2px solid transparent",
-                    marginBottom:-1}}>
-                  {tab==="info" ? "📋 Informações" : "📜 Histórico"}
-                </button>
-              ))}
-            </div>
-            {detailTab === "info" && (
-              <>
-                {(detail as any).assigned_to_name && (
-                  <div style={{background:"var(--accent-bg)",borderRadius:6,padding:"6px 12px",
-                    fontSize:12,color:"var(--accent)",marginBottom:12}}>
-                    👤 Responsável: <strong>{(detail as any).assigned_to_name}</strong>
-                  </div>
-                )}
-                {[
-                  {label:"Descrição",value:(detail as any).description},
-                  {label:"Pré-condições",value:(detail as any).preconditions},
-                  {label:"Passos",value:(detail as any).steps},
-                  {label:"Resultado esperado",value:(detail as any).expected_result},
-                ].map(({label,value}) => value ? (
-                  <div key={label} style={{marginBottom:14}}>
-                    <div style={{fontSize:11,fontWeight:600,color:"var(--text-muted)",
-                      textTransform:"uppercase",letterSpacing:".05em",marginBottom:4}}>{label}</div>
-                    <div style={{fontSize:13,whiteSpace:"pre-line",background:"var(--bg)",
-                      padding:"8px 12px",borderRadius:6}}>{value}</div>
-                  </div>
-                ) : null)}
-              </>
-            )}
-            {detailTab === "historico" && (
-              <div style={{minHeight:120}}>
-                {actLoading ? (
-                  <div style={{textAlign:"center",padding:24,color:"var(--text-muted)",fontSize:13}}>Carregando...</div>
-                ) : activity.length === 0 ? (
-                  <div style={{textAlign:"center",padding:24,color:"var(--text-muted)",fontSize:13}}>Nenhuma atividade registrada.</div>
-                ) : (
-                  <div style={{display:"flex",flexDirection:"column",gap:8}}>
-                    {activity.map((a: any,i: number) => (
-                      <div key={i} style={{display:"flex",gap:10,alignItems:"flex-start",
-                        padding:"8px 10px",borderRadius:6,background:"var(--bg)"}}>
-                        <div style={{width:28,height:28,borderRadius:"50%",background:"var(--accent)",
-                          color:"white",display:"flex",alignItems:"center",justifyContent:"center",
-                          fontSize:11,fontWeight:700,flexShrink:0}}>
-                          {(a.user_name||"?").charAt(0).toUpperCase()}
-                        </div>
-                        <div style={{flex:1}}>
-                          <div style={{fontSize:13}}>
-                            <strong>{a.user_name||"Sistema"}</strong>{" "}
-                            <span style={{color:"var(--text-muted)"}}>{a.action}</span>
-                            {a.detail && <span style={{fontSize:12,color:"var(--text-muted)"}}>{" — "}{a.detail}</span>}
-                          </div>
-                          <div style={{fontSize:11,color:"var(--text-muted)",marginTop:2}}>
-                            {new Date(a.created_at).toLocaleString("pt-BR")}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="modal-footer">
-              <button className="btn" onClick={() => setDetail(null)}>Fechar</button>
-              {!isViewer && (
-                <button className="btn btn-primary" onClick={() => { setModal({mode:"edit",item:detail}); setDetail(null); }}>✏ Editar</button>
-              )}
-            </div>
-          </div>
+          {createTab === "record" && (
+      <div>
+        <div className="text-xs text-slate-500 mb-3">
+          Sem precisar de nada instalado — você controla o navegador direto pela tela abaixo
+          (clica e digita nela normalmente). O sistema grava tudo e já monta o caso de teste com
+          os passos e o script certinhos, baseados no que você realmente fez.
         </div>
-      )}
 
-      {modal && (
-        <Modal title={modal.mode==="create"?"Novo caso de teste":"Editar caso"} onClose={() => setModal(null)}>
-          <TestCaseForm initial={modal.item||{}} modules={modules||[]} users={users||[]}
-            onSave={handleSave} onCancel={() => setModal(null)} saving={saving} />
-        </Modal>
-      )}
-      {confirm && (
-        <ConfirmModal message={`Excluir "${confirm.title}"?`}
-          onConfirm={() => handleDelete(confirm.id)} onCancel={() => setConfirm(null)} />
-      )}
+        {recordingStatus === "idle" && (
+          <>
+            <label className="flex items-start gap-2 mb-3 text-xs text-slate-400">
+              <input
+                type="checkbox"
+                checked={recordSkipLogin}
+                onChange={(e) => setRecordSkipLogin(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                Já estou logado — pular a gravação do login (usa o "Login automático" configurado
+                em Projetos → Editar). O login roda na mesma sessão que continua a gravação, então
+                funciona mesmo em sites que guardam a sessão de formas diferentes.
+              </span>
+            </label>
+            <button
+              onClick={handleStartRecording}
+              disabled={!projectId}
+              className="bg-red-500 hover:bg-red-400 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+            >
+              🔴 Iniciar gravação
+            </button>
+          </>
+        )}
 
-      {/* Modal Import Excel */}
-      {(importStep === "mapping" || importStep === "importing" || importStep === "done") && (
-        <div className="modal-overlay" onClick={(e: any) => {
-          if (importStep !== "importing" && e.target === e.currentTarget) {
-            setImportStep("idle");
-          }
-        }}>
-          <div className="modal" style={{maxWidth:680}}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
-              <h3 style={{margin:0}}>⬆ Importar casos de teste via Excel</h3>
-              {importStep !== "importing" && (
-                <button className="btn btn-sm" onClick={() => setImportStep("idle")}>✕</button>
-              )}
+        {recordingStatus === "recording" && (
+          <div>
+            <div className="text-sm text-red-400 mb-2 flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full ${recordInfo?.paused ? "bg-amber-400" : "bg-red-500 animate-pulse"}`} />
+              {recordInfo?.paused
+                ? "Gravação PAUSADA — o que você fizer agora não vira passo"
+                : "Gravando — clique e digite direto na tela abaixo (Ctrl+C / Ctrl+V funcionam com o seu computador)"}
             </div>
-
-            {importStep === "done" && importResult ? (
-              <div style={{textAlign:"center",padding:"16px 0"}}>
-                <div style={{fontSize:48,marginBottom:12}}>{importResult.success > 0 ? "✅" : "⚠️"}</div>
-                <div style={{fontWeight:700,fontSize:18,marginBottom:8}}>
-                  {importResult.success} caso(s) importado(s) com sucesso
-                </div>
-                {importResult.errors.length > 0 && (
-                  <div style={{textAlign:"left",marginTop:16}}>
-                    <div style={{fontWeight:600,color:"#EF4444",marginBottom:8}}>
-                      {importResult.errors.length} linha(s) com erro:
-                    </div>
-                    <div style={{maxHeight:200,overflowY:"auto",background:"var(--bg)",borderRadius:6,padding:"8px 12px"}}>
-                      {importResult.errors.map((e,i) => (
-                        <div key={i} style={{fontSize:12,color:"#EF4444",padding:"3px 0",borderBottom:"1px solid var(--border)"}}>
-                          Linha {e.row}: {e.message}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <button className="btn btn-primary" style={{marginTop:20}} onClick={() => setImportStep("idle")}>Fechar</button>
-              </div>
-            ) : importStep === "importing" ? (
-              <div style={{textAlign:"center",padding:"32px 0"}}>
-                <div style={{fontSize:32,marginBottom:12}}>⏳</div>
-                <div style={{fontSize:14,color:"var(--text-muted)"}}>Importando {importTotal} linha(s)...</div>
-              </div>
+            {recordError && <div className="text-xs text-amber-400 mb-2">{recordError}</div>}
+            {recordingSessionId ? (
+              <RemoteScreen
+                wsUrl={liveWsUrl(recordingSessionId)}
+                onStatus={(info) => setRecordInfo(info)}
+                className="mb-3"
+              />
             ) : (
-              <>
-                <div style={{marginBottom:12,fontSize:13,color:"var(--text-muted)"}}>
-                  Arquivo: <strong>{importFile?.name}</strong> — <strong>{importTotal}</strong> linha(s) detectadas
-                </div>
-
-                {importErr && (
-                  <div style={{background:"#FEF2F2",border:"1px solid #EF4444",borderRadius:6,
-                    padding:"8px 12px",fontSize:13,color:"#DC2626",marginBottom:12}}>{importErr}</div>
-                )}
-
-                <div style={{marginBottom:16}}>
-                  <div style={{fontWeight:600,marginBottom:10,fontSize:13}}>Mapeamento de colunas</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-                    {IMPORT_FIELDS.map(f => (
-                      <div key={f.key} style={{display:"flex",flexDirection:"column",gap:4}}>
-                        <label style={{fontSize:12,fontWeight:600,color:"var(--text-muted)"}}>
-                          {f.label}{f.required && <span style={{color:"#EF4444"}}> *</span>}
-                        </label>
-                        <select
-                          value={importMapping[f.key] || ""}
-                          onChange={e => setImportMapping(m => ({...m, [f.key]: e.target.value}))}
-                          style={{padding:"5px 8px",borderRadius:6,border:"1px solid var(--border)",
-                            fontSize:12,background:"var(--card)",color:"var(--text)"}}>
-                          <option value="">— não importar —</option>
-                          {importCols.map(c => <option key={c} value={c}>{c}</option>)}
-                        </select>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {importPreview.length > 0 && importMapping.title && (
-                  <div style={{marginBottom:16}}>
-                    <div style={{fontWeight:600,marginBottom:8,fontSize:13}}>Preview (primeiras {importPreview.length} linhas)</div>
-                    <div style={{overflowX:"auto",borderRadius:6,border:"1px solid var(--border)"}}>
-                      <table style={{width:"100%",fontSize:11,borderCollapse:"collapse"}}>
-                        <thead>
-                          <tr style={{background:"var(--bg)"}}>
-                            {["title","module","priority","steps"].filter(k => importMapping[k]).map(k => (
-                              <th key={k} style={{padding:"5px 8px",textAlign:"left",fontWeight:600,
-                                color:"var(--text-muted)",borderBottom:"1px solid var(--border)"}}>
-                                {IMPORT_FIELDS.find(f=>f.key===k)?.label.replace(" *","")}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {importPreview.map((row, i) => (
-                            <tr key={i} style={{borderBottom:"1px solid var(--border)"}}>
-                              {["title","module","priority","steps"].filter(k => importMapping[k]).map(k => (
-                                <td key={k} style={{padding:"5px 8px",maxWidth:200,overflow:"hidden",
-                                  textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
-                                  {row[importMapping[k]] || "—"}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-                <div className="modal-footer">
-                  <button className="btn" onClick={() => setImportStep("idle")}>Cancelar</button>
-                  <button className="btn btn-primary" onClick={handleImportConfirm}
-                    disabled={!importMapping.title}>
-                    ✓ Importar {importTotal} caso(s)
-                  </button>
-                </div>
-              </>
+              <div className="text-xs text-slate-500 mb-3">Iniciando…</div>
             )}
+            <div className="flex flex-wrap gap-2 items-center mb-3">
+              <button
+                onClick={handleTogglePause}
+                className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg"
+              >
+                {recordInfo?.paused ? "▶ Retomar gravação" : "⏸ Pausar"}
+              </button>
+              <input
+                value={partName}
+                onChange={(e) => setPartName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleNewPart()}
+                placeholder="Nome da próxima parte (ex.: Criar bug)"
+                className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 outline-none focus:border-indigo-500 w-64"
+              />
+              <button
+                onClick={handleNewPart}
+                className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg"
+              >
+                ✂ Nova parte
+              </button>
+              <label className="text-xs text-slate-400 flex items-center gap-1.5 ml-auto">
+                <input type="checkbox" checked={recordPacing} onChange={(e) => setRecordPacing(e.target.checked)} />
+                Manter o ritmo (esperas) no script
+              </label>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => recordingSessionId && window.open(`/recorder/${recordingSessionId}`, "qa_recorder", "width=1600,height=960")}
+                className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg"
+              >
+                🗗 Abrir em janela separada
+              </button>
+              <button
+                onClick={handleStopRecording}
+                className="bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium px-4 py-2 rounded-lg"
+              >
+                ⏹ Parar gravação
+              </button>
+              <button onClick={handleCancelRecording} className="text-xs text-slate-500 hover:text-red-400 px-3 py-2">
+                Cancelar
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {showAI && (
-        <Modal title="🎯 Relatório de Gaps — Casos de Teste" onClose={()=>{ setShowAI(false); setAiAnalysis(null); }}>
-          <div style={{maxHeight:"60vh",overflowY:"auto",padding:"8px 0"}}>
-            {aiLoading ? (
-              <div style={{textAlign:"center",padding:40}}>
-                <div style={{fontSize:32,marginBottom:12}}>🤖</div>
-                <div style={{fontSize:14,color:"var(--text-muted)"}}>Gerando relatório de gaps...</div>
-              </div>
-            ) : aiAnalysis && aiAnalysis.summary?.total_modules === 0 ? (
-              <div style={{textAlign:"center",padding:32}}>
-                <div style={{fontSize:40,marginBottom:12}}>📭</div>
-                <div style={{fontWeight:700,fontSize:15,marginBottom:6}}>Projeto sem módulos</div>
-                <div style={{fontSize:13,color:"var(--text-muted)"}}>Cadastre módulos e casos de teste para gerar o relatório de gaps.</div>
-              </div>
-            ) : aiAnalysis ? (
-              <div style={{fontSize:13,lineHeight:1.8}}>
-                <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginBottom:16}}>
-                  {[
-                    ["📋","Módulos",aiAnalysis.summary?.total_modules],
-                    ["🔢","Casos",aiAnalysis.summary?.total_cases],
-                    ["🐛","Bugs",aiAnalysis.summary?.total_bugs],
-                    ["⏳","Não exec.",aiAnalysis.summary?.never_executed,"Casos que nunca foram executados em nenhum ciclo de teste"],
-                  ].map(([icon,label,val,tooltip]) => (
-                    <div key={label as string} title={tooltip as string || ""}
-                      style={{textAlign:"center",padding:"10px 8px",background:"var(--bg)",borderRadius:8,
-                        border:"1px solid var(--border)",cursor:tooltip?"help":"default"}}>
-                      <div style={{fontSize:20}}>{icon}</div>
-                      <div style={{fontSize:18,fontWeight:700}}>{val}</div>
-                      <div style={{fontSize:11,color:"var(--text-muted)"}}>{label}</div>
-                    </div>
+        {recordingStatus === "error" && (
+          <div>
+            <div className="text-sm text-red-400 mb-3">{recordError}</div>
+            <button
+              onClick={handleCancelRecording}
+              className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
+        {recordingStatus === "done" && recordedScript && recordedSteps && (
+          <div>
+            <div className="text-sm text-emerald-400 mb-3">
+              ✅ Gravação concluída! {recordedSteps.length} passo(s) capturado(s). Dá um nome pro
+              caso de teste e salva.
+            </div>
+            <input
+              className="w-full mb-2 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+              placeholder="Título do caso de teste"
+              value={recordTitle}
+              onChange={(e) => setRecordTitle(e.target.value)}
+            />
+            <input
+              className="w-full mb-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+              placeholder="Módulo (opcional)"
+              value={recordModule}
+              onChange={(e) => setRecordModule(e.target.value)}
+            />
+            {recordWarnings.length > 0 && (
+              <div className="mb-3 text-xs text-amber-300 bg-amber-950/40 border border-amber-800/60 rounded-lg p-3">
+                <div className="font-medium mb-1">⚠ Revise antes de salvar:</div>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {recordWarnings.map((w, i) => (
+                    <li key={i}>{w}</li>
                   ))}
-                </div>
-                {aiAnalysis.high_priority?.length > 0 && (
-                  <div style={{marginBottom:16}}>
-                    <div style={{fontWeight:700,color:"#EF4444",marginBottom:8}}>🔴 Alta Prioridade</div>
-                    {aiAnalysis.high_priority.map((m: any,i: number) => (
-                      <div key={i} style={{padding:"8px 12px",background:"#FEF2F2",borderRadius:6,marginBottom:6,borderLeft:"3px solid #EF4444",fontSize:12}}>
-                        <strong>{m.module}</strong> — {m.cases} casos — {m.reason}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {aiAnalysis.never_executed?.length > 0 && (
-                  <div style={{marginBottom:16}}>
-                    <div style={{fontWeight:700,color:"#6B7280",marginBottom:8}}>⏳ Nunca executados</div>
-                    {aiAnalysis.never_executed.map((tc: any,i: number) => (
-                      <div key={i} style={{padding:"6px 12px",background:"var(--bg)",borderRadius:6,marginBottom:4,borderLeft:"3px solid #6B7280",fontSize:12}}>
-                        [{tc.module}] {tc.title}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {aiAnalysis.gaps?.length > 0 && (
-                  <div style={{marginBottom:16}}>
-                    <div style={{fontWeight:700,color:"#2563EB",marginBottom:8}}>🔍 Gaps Identificados</div>
-                    {aiAnalysis.gaps.map((g: string,i: number) => (
-                      <div key={i} style={{padding:"6px 12px",background:"#EFF6FF",borderRadius:6,marginBottom:4,borderLeft:"3px solid #2563EB",fontSize:12}}
-                        dangerouslySetInnerHTML={{__html: g.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")}} />
-                    ))}
-                  </div>
-                )}
-                {(aiAnalysis.suggestions?.length > 0 || (aiAnalysis.summary?.total_cases > 0 && aiAnalysis.summary?.total_modules > 0)) && (
-                <div>
-                  <div style={{fontWeight:700,color:"#10B981",marginBottom:8}}>💡 Sugestões</div>
-                  {aiAnalysis.suggestions?.length > 0 ? (<>
-                    {/* Barra de ações */}
-                    {!genResult && (
-                      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",
-                        marginBottom:8,padding:"6px 10px",background:"#F0FDF4",borderRadius:6,
-                        border:"1px solid #6EE7B7",flexWrap:"wrap",gap:6}}>
-                        <div style={{display:"flex",gap:8,alignItems:"center",fontSize:12}}>
-                          <button style={{fontSize:11,padding:"2px 8px",borderRadius:4,border:"1px solid #10B981",
-                            background:"none",color:"#047857",cursor:"pointer"}}
-                            onClick={()=>setSelectedSugg(new Set(aiAnalysis.suggestions.map((_:any,i:number)=>i)))}>
-                            Selecionar todos
-                          </button>
-                          <button style={{fontSize:11,padding:"2px 8px",borderRadius:4,border:"1px solid #D1D5DB",
-                            background:"none",color:"#6B7280",cursor:"pointer"}}
-                            onClick={()=>setSelectedSugg(new Set())}>
-                            Desmarcar
-                          </button>
-                          <span style={{color:"#6B7280"}}>{selectedSugg.size} selecionado(s)</span>
-                        </div>
-                        <button className="btn btn-primary"
-                          disabled={genLoading || selectedSugg.size === 0}
-                          onClick={()=>generateSuggestedCases(Array.from(selectedSugg))}
-                          style={{background:"#10B981",border:"none",fontWeight:600,
-                            fontSize:12,padding:"5px 14px",opacity:selectedSugg.size===0?0.5:1}}>
-                          {genLoading ? "⏳ Criando…" : `✨ Criar selecionados (${selectedSugg.size})`}
-                        </button>
-                      </div>
-                    )}
-                    {/* Resultado */}
-                    {genResult && (
-                      <div style={{marginBottom:8,padding:"8px 12px",background:"#DCFCE7",borderRadius:6,
-                        border:"1px solid #6EE7B7",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-                        <span style={{fontSize:13,color:"#065F46",fontWeight:600}}>
-                          ✅ {genResult.created} caso(s) criado(s){genResult.skipped>0?`, ${genResult.skipped} ignorado(s)`:""}
-                        </span>
-                        <button style={{fontSize:11,padding:"2px 8px",borderRadius:4,border:"1px solid #10B981",
-                          background:"none",color:"#047857",cursor:"pointer"}}
-                          onClick={()=>{ setGenResult(null); setSelectedSugg(new Set()); }}>
-                          Criar novamente
-                        </button>
-                      </div>
-                    )}
-                    {/* Lista com checkboxes */}
-                    {aiAnalysis.suggestions.map((s: string, i: number) => (
-                      <label key={i} style={{display:"flex",alignItems:"flex-start",gap:8,
-                        padding:"7px 10px",background: selectedSugg.has(i)?"#DCFCE7":"#F9FAFB",
-                        borderRadius:6,marginBottom:4,borderLeft:`3px solid ${selectedSugg.has(i)?"#10B981":"#D1D5DB"}`,
-                        fontSize:12,cursor:"pointer",transition:"background 0.15s"}}>
-                        <input type="checkbox" checked={selectedSugg.has(i)} onChange={e=>{
-                          const s2 = new Set(selectedSugg);
-                          e.target.checked ? s2.add(i) : s2.delete(i);
-                          setSelectedSugg(s2);
-                        }} style={{marginTop:2,accentColor:"#10B981",flexShrink:0}}/>
-                        <span dangerouslySetInnerHTML={{__html: s.replace(/\*\*(.*?)\*\*/g,"<strong>$1</strong>")}}/>
-                      </label>
-                    ))}
-                  </>) : aiAnalysis.summary?.total_cases > 0 && aiAnalysis.summary?.total_modules > 0 ? (
-                    <div style={{padding:"16px",background:"#F0FDF4",borderRadius:8,border:"1px solid #6EE7B7",textAlign:"center"}}>
-                      <div style={{fontSize:28,marginBottom:8}}>🏆</div>
-                      <div style={{fontWeight:700,color:"#065F46",fontSize:14}}>Cobertura excelente!</div>
-                      <div style={{fontSize:12,color:"#047857",marginTop:4}}>Nenhuma sugestão de melhoria encontrada. Continue assim!</div>
-                    </div>
-                  ) : null}
-                </div>
-                )}
+                </ul>
               </div>
-            ) : (
-              <div style={{textAlign:"center",padding:24,color:"var(--text-muted)"}}>Erro ao carregar análise.</div>
             )}
+            {(recordResult?.parts.length || 0) > 1 && (
+              <div className="mb-3 text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-1.5">
+                <div className="text-slate-400">
+                  Você gravou {recordResult!.parts.length} partes: {recordResult!.parts.map((x) => x.name).join(" → ")}
+                </div>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={saveWhole} onChange={(e) => setSaveWhole(e.target.checked)} />
+                  Salvar o teste de ponta a ponta (tudo em sequência)
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={saveParts} onChange={(e) => setSaveParts(e.target.checked)} />
+                  Salvar cada parte como um teste separado
+                </label>
+              </div>
+            )}
+            <label className="mb-3 text-xs text-slate-400 flex items-center gap-1.5">
+              <input type="checkbox" checked={recordPacing} onChange={(e) => handleRebuild(e.target.checked)} />
+              Manter o ritmo da gravação (refaz o script — descarta edições manuais)
+            </label>
+            {recordError && <div className="text-xs text-amber-400 mb-2">{recordError}</div>}
+            <details className="mb-3">
+              <summary className="text-xs text-slate-500 cursor-pointer">Ver passos capturados</summary>
+              <ol className="text-xs text-slate-400 list-decimal list-inside bg-slate-950 border border-slate-800 rounded-lg p-3 mt-2 space-y-1">
+                {recordedSteps.map((s, i) => (
+                  <li key={i}>{s.action}</li>
+                ))}
+              </ol>
+            </details>
+            <details className="mb-3">
+              <summary className="text-xs text-slate-500 cursor-pointer">Ver / editar o script gerado</summary>
+              <textarea
+                className="w-full mt-2 h-56 bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-300 outline-none focus:border-indigo-500"
+                spellCheck={false}
+                value={recordedScript}
+                onChange={(e) => setRecordedScript(e.target.value)}
+              />
+              <div className="text-[11px] text-slate-500 mt-1">
+                Pode ajustar seletores ou remover passos. Scripts com process, require, eval etc. são bloqueados por segurança.
+              </div>
+            </details>
+            <div className="flex gap-2">
+              <button
+                onClick={handleSaveRecording}
+                disabled={savingRecording || !recordTitle.trim()}
+                className="bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+              >
+                {savingRecording ? "Salvando..." : "Salvar caso de teste"}
+              </button>
+              <button
+                onClick={handleCancelRecording}
+                className="text-xs text-slate-500 hover:text-slate-300 px-3 py-2"
+              >
+                Descartar
+              </button>
+            </div>
           </div>
-          {!aiLoading && (
-            <div style={{marginTop:12,display:"flex",justifyContent:"flex-end"}}>
-              <button className="btn btn-primary" onClick={()=>{ setShowAI(false); setAiAnalysis(null); setGenResult(null); setSelectedSugg(new Set()); }}>Fechar</button>
+        )}
+      </div>
+          )}
+
+          {createTab === "import" && (
+      <div>
+        {true && (
+          <>
+            <div className="text-xs text-slate-500 mt-2 mb-3">
+              Cole aqui um documento com vários casos já escritos no formato: <code className="text-slate-400">## Título do caso</code>,
+              depois <code className="text-slate-400">**Pré-condição:**</code>, <code className="text-slate-400">**Passos:**</code> (numerados)
+              e <code className="text-slate-400">**Resultado esperado:**</code>. Cada bloco <code className="text-slate-400">##</code> vira
+              um caso de teste real — sem IA, é leitura direta do texto.
+            </div>
+            <form onSubmit={handleImport}>
+              <input
+                className="w-full mb-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+                placeholder="Módulo pra todos os casos importados (opcional) — ex: Bugs"
+                value={importModule}
+                onChange={(e) => setImportModule(e.target.value)}
+              />
+              <label className="flex items-start gap-2 mb-3 text-xs text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={importGenerateE2E}
+                  onChange={(e) => setImportGenerateE2E(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Gerar também um caso <strong className="text-purple-300">[E2E]</strong> combinando os
+                  passos de todos os casos importados em sequência — pra testar o módulo inteiro de
+                  uma vez, sem reiniciar do login a cada cenário. Revise os passos antes de rodar
+                  (alguns cenários podem ser contraditórios entre si, ex: preencher tudo vs deixar em branco).
+                </span>
+              </label>
+              <textarea
+                className="w-full mb-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono outline-none focus:border-indigo-500"
+                placeholder="Cole o documento inteiro aqui..."
+                rows={10}
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                required
+              />
+              {importResult && <div className="text-sm mb-3">{importResult}</div>}
+              <button
+                disabled={importing || !projectId}
+                className="bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+              >
+                {importing ? "Importando..." : "Importar casos de teste"}
+              </button>
+            </form>
+          </>
+        )}
+      </div>
+          )}
+
+          {createTab === "excel" && (
+      <div>
+        <div className="text-xs text-slate-500 mt-2 mb-3">
+          Já mantém seus casos de teste numa planilha? Importa tudo de uma vez — cada linha é um
+          passo; deixe "Título do Caso" em branco nas linhas seguintes de um mesmo caso pra
+          agrupar os passos automaticamente. Depois de importado, use "Gerar automação" em cada
+          caso pra transformar os passos em script de verdade, pronto pra rodar sozinho.
+        </div>
+        <a
+          href="/modelo-casos-de-teste.xlsx"
+          download
+          className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 mb-4 bg-indigo-500/10 border border-indigo-500/20 rounded-lg px-3 py-2"
+        >
+          ⬇️ Baixar planilha modelo (com exemplo e instruções)
+        </a>
+        <form onSubmit={handleImportExcel}>
+          <input
+            className="w-full mb-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-500"
+            placeholder="Módulo padrão pra casos sem módulo definido na planilha (opcional)"
+            value={excelModule}
+            onChange={(e) => setExcelModule(e.target.value)}
+          />
+          <label className="flex items-start gap-2 mb-3 text-xs text-slate-400">
+            <input
+              type="checkbox"
+              checked={excelGenerateE2E}
+              onChange={(e) => setExcelGenerateE2E(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              Gerar também um caso <strong className="text-purple-300">[E2E]</strong> combinando os
+              passos de todos os casos importados em sequência.
+            </span>
+          </label>
+          <input
+            type="file"
+            accept=".xlsx"
+            onChange={(e) => setExcelFile(e.target.files?.[0] || null)}
+            className="w-full mb-3 text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-500 file:text-white file:text-sm hover:file:bg-indigo-400"
+            required
+          />
+          {excelResult && <div className="text-sm mb-3">{excelResult}</div>}
+          <button
+            disabled={excelImporting || !projectId || !excelFile}
+            className="bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+          >
+            {excelImporting ? "Importando..." : "Importar planilha"}
+          </button>
+        </form>
+      </div>
+          )}
+          </div>
+        </div>
+      )}
+
+      {testCases.length > 0 && (
+        <div className="flex items-center gap-3 flex-wrap mb-4 bg-slate-900 border border-slate-800 rounded-2xl p-3">
+          <button
+            onClick={selectAllAutomated}
+            className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg"
+          >
+            Selecionar todos automatizados ({testCases.filter((tc) => tc.isAutomated).length})
+          </button>
+          {selectedCount > 0 && (
+            <button onClick={clearSelection} className="text-xs text-slate-500 hover:text-slate-300 px-2 py-1.5">
+              Limpar seleção
+            </button>
+          )}
+          <button
+            onClick={handleExportSelected}
+            title="Baixa os testes como um projeto pronto (Playwright, Cypress, Python ou Java) — os selecionados, ou todos os automatizados se nada estiver selecionado"
+            className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg ml-auto"
+          >
+            ⬇ Exportar projeto{selectedCount > 0 ? ` (${selectedCount})` : ""}
+          </button>
+          <button
+            onClick={handleCompose}
+            disabled={selectedCount < 2 || composing}
+            title="Junta os testes selecionados, na ordem da seleção, num único teste de ponta a ponta"
+            className="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 px-3 py-1.5 rounded-lg"
+          >
+            🔗 Juntar em ponta a ponta
+          </button>
+          <label className="text-xs text-slate-400 flex items-center gap-1.5">
+            Velocidade ao vivo
+            <select
+              value={liveSlowMo}
+              onChange={(e) => setLiveSlowMo(Number(e.target.value))}
+              className="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200"
+            >
+              <option value={0}>Rápida</option>
+              <option value={250}>Normal</option>
+              <option value={600}>Lenta</option>
+              <option value={1200}>Bem lenta</option>
+            </select>
+          </label>
+          <button
+            onClick={() => handleBatchExecute()}
+            disabled={selectedCount === 0 || batchInProgress}
+            className="text-xs bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white font-medium px-4 py-1.5 rounded-lg"
+          >
+            {batchInProgress ? "Executando em lote..." : `▶ Executar selecionados (${selectedCount})`}
+          </button>
+          {batchTotal > 0 && (
+            <div className="text-xs text-slate-400 w-full">
+              {batchInProgress
+                ? `Rodando... ${batchDoneCount}/${batchTotal} concluído(s)`
+                : `Lote concluído: ${batchDoneCount}/${batchTotal} · ✅ ${batchPassed} passou(aram) · ❌ ${batchFailed} falhou(aram)`}
             </div>
           )}
-        </Modal>
+        </div>
       )}
+
+      {(() => {
+        const NO_MODULE = "__sem_modulo__";
+        const groups: { key: string; label: string; items: TestCase[] }[] = [];
+        for (const tc of testCases) {
+          const key = tc.module || NO_MODULE;
+          const label = tc.module || "Sem módulo";
+          let group = groups.find((g) => g.key === key);
+          if (!group) {
+            group = { key, label, items: [] };
+            groups.push(group);
+          }
+          group.items.push(tc);
+        }
+
+        if (testCases.length === 0) {
+          return <div className="text-sm text-slate-600">Nenhum caso de teste ainda. Rode o Autopilot, grave um fluxo ou crie um caso em “Novo caso de teste”.</div>;
+        }
+
+        return (
+          <div className="space-y-8">
+            {groups.map((group) => {
+              const hasE2E = group.items.some((tc) => /\[e2e\]/i.test(tc.title));
+              const regressionIds = group.items
+                .filter((tc) => tc.tags?.includes("regressivo") && tc.isAutomated)
+                .map((tc) => tc.id);
+              return (
+                <div key={group.key}>
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="text-sm font-medium text-slate-300">🏷️ {group.label}</div>
+                    <span className="text-xs text-slate-600">({group.items.length})</span>
+                    {!hasE2E && (
+                      <span
+                        className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-full px-2 py-0.5"
+                        title='Nenhum caso com "[E2E]" no título neste módulo ainda'
+                      >
+                        ⚠ sem fluxo E2E
+                      </span>
+                    )}
+                    {regressionIds.length > 0 && (
+                      <button
+                        onClick={() => handleBatchExecute(regressionIds)}
+                        disabled={batchInProgress}
+                        className="text-xs bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-amber-300 px-2 py-0.5 rounded-full ml-auto"
+                        title="Roda só os casos marcados como regressivos deste módulo, sem rodar o módulo inteiro"
+                      >
+                        🔁 Executar regressivos ({regressionIds.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-3">
+                    {group.items.map((tc) => {
+          const result = results[tc.id];
+          const runError = runErrors[tc.id];
+          const isBusy = runningIds.has(tc.id);
+          const isSelected = selectedIds.has(tc.id);
+          return (
+            <div
+              key={tc.id}
+              id={`case-${tc.id}`}
+              className={`bg-slate-900 border rounded-2xl p-5 transition-colors ${
+                isSelected || highlightCase === tc.id ? "border-indigo-500" : "border-slate-800"
+              }`}
+            >
+              <div className="flex justify-between items-start mb-2 gap-3">
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(tc.id)}
+                    disabled={!tc.isAutomated}
+                    title={!tc.isAutomated ? "Gere a automação antes de incluir no lote" : "Selecionar pro lote"}
+                    className="mt-1.5"
+                  />
+                  <div>
+                    <div className={`font-medium whitespace-pre-line ${/\[e2e\]/i.test(tc.title) ? "text-purple-300" : "text-slate-100"}`}>
+                      {tc.title}
+                    </div>
+                    {!!tc.bugs?.length && (
+                      <div className="mt-1.5 text-xs flex flex-wrap gap-2 items-center">
+                        <span className="text-red-300">🐞 {tc.bugs.length} bug{tc.bugs.length > 1 ? "s" : ""} ligado{tc.bugs.length > 1 ? "s" : ""}:</span>
+                        {tc.bugs.slice(0, 4).map((b) => (
+                          <Link key={b.id} to={`/bugs?bug=${b.id}`} className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-200 hover:bg-red-500/20 max-w-[320px] truncate" title={b.title}>
+                            {b.title.slice(0, 60)} · {b.status === "OPEN" ? "aberto" : b.status === "IN_PROGRESS" ? "em andamento" : b.status === "IN_REVIEW" ? "em revisão" : b.status === "RESOLVED" ? "resolvido" : b.status === "REOPENED" ? "reaberto" : "fechado"}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex gap-1.5 mt-1.5 flex-wrap">
+                      <button
+                        onClick={() => handleSetModule(tc.id)}
+                        className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                          tc.module
+                            ? "border-slate-700 bg-slate-800 text-slate-300 hover:border-indigo-500"
+                            : "border-dashed border-slate-700 text-slate-600 hover:text-indigo-400 hover:border-indigo-500"
+                        }`}
+                        title="Definir/editar módulo (organiza os bugs por módulo)"
+                      >
+                        {tc.module ? `🏷️ ${tc.module}` : "🏷️ definir módulo"}
+                      </button>
+                      <button
+                        onClick={() => handleSetStartPath(tc.id)}
+                        className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                          tc.startPath
+                            ? "border-slate-700 bg-slate-800 text-slate-300 hover:border-indigo-500"
+                            : "border-dashed border-slate-700 text-slate-600 hover:text-indigo-400 hover:border-indigo-500"
+                        }`}
+                        title="Caminho direto dessa tela — o script já começa navegando pra lá"
+                      >
+                        {tc.startPath ? `🔗 ${tc.startPath}` : "🔗 definir link direto"}
+                      </button>
+                      <button
+                        onClick={() => handleToggleRegression(tc.id)}
+                        className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                          tc.tags?.includes("regressivo")
+                            ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                            : "border-dashed border-slate-700 text-slate-600 hover:text-amber-400 hover:border-amber-500"
+                        }`}
+                        title="Marcar como teste regressivo — permite rodar só os regressivos de um módulo, sem rodar tudo"
+                      >
+                        {tc.tags?.includes("regressivo") ? "🔁 regressivo" : "🔁 marcar como regressivo"}
+                      </button>
+                      {tc.tags?.includes("gravado") && (
+                        <button
+                          onClick={() => handleToggleAutoLogin(tc.id)}
+                          className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                            tc.tags?.includes("auto-login")
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                              : "border-dashed border-slate-700 text-slate-600 hover:text-emerald-400 hover:border-emerald-500"
+                          }`}
+                          title="Ao executar, usar o Login automático do projeto em vez do login que foi gravado neste caso"
+                        >
+                          {tc.tags?.includes("auto-login") ? "🔑 usando login automático" : "🔑 usar login automático"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex gap-2 text-xs items-start shrink-0">
+                  <span className="px-2 py-1 rounded-full bg-slate-800 text-slate-400">{tc.type}</span>
+                  <span className="px-2 py-1 rounded-full bg-slate-800 text-slate-400">{tc.priority}</span>
+                  <span className="px-2 py-1 rounded-full bg-indigo-500/15 text-indigo-300">{tc.status}</span>
+                  {tc.isAutomated && (
+                    <span className="px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-400">automatizado</span>
+                  )}
+                  <button
+                    onClick={() => handleDelete(tc.id)}
+                    title="Excluir caso de teste"
+                    className="px-2 py-1 rounded-full bg-slate-800 hover:bg-red-500/20 text-slate-500 hover:text-red-400"
+                  >
+                    🗑
+                  </button>
+                </div>
+              </div>
+              <details className="mb-3">
+                <summary className="text-xs text-slate-500 hover:text-slate-400 cursor-pointer select-none">
+                  📋 {tc.steps?.length || 0} passo(s) — ver detalhes
+                </summary>
+                <ol className="text-xs text-slate-500 list-decimal list-inside space-y-1 mt-2">
+                  {tc.steps?.map((s, i) => (
+                    <li key={i} className="whitespace-pre-line"><span className="text-slate-400">{s.action}</span> → {s.expected}</li>
+                  ))}
+                </ol>
+              </details>
+
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <button
+                  onClick={() => handleGenerateAutomation(tc.id)}
+                  disabled={isBusy}
+                  className="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 px-3 py-1.5 rounded-lg"
+                >
+                  {isBusy ? "..." : tc.isAutomated ? "🤖 Regerar automação" : "🤖 Gerar automação (IA)"}
+                </button>
+                <button
+                  onClick={() => handleExecute(tc.id)}
+                  disabled={isBusy || !tc.isAutomated}
+                  title={!tc.isAutomated ? "Gere a automação primeiro" : ""}
+                  className="text-xs bg-indigo-500/15 hover:bg-indigo-500/25 disabled:opacity-40 text-indigo-300 px-3 py-1.5 rounded-lg"
+                >
+                  {isBusy ? "Executando..." : "▶ Executar"}
+                </button>
+                <button
+                  onClick={() => handleExecute(tc.id, true)}
+                  disabled={isBusy || !tc.isAutomated}
+                  title={!tc.isAutomated ? "Gere a automação primeiro" : "Assiste a execução em tempo real, sem precisar de nenhuma configuração extra"}
+                  className="text-xs bg-red-500/15 hover:bg-red-500/25 disabled:opacity-40 text-red-300 px-3 py-1.5 rounded-lg"
+                >
+                  {isBusy && liveExecutionId === tc.id ? "🔴 Ao vivo..." : "🔴 Ver ao vivo"}
+                </button>
+                <button
+                  onClick={() => handleSetBaseline(tc.id)}
+                  disabled={isBusy}
+                  title="Salva o último screenshot como referência para o Agente Visual"
+                  className="text-xs bg-purple-500/15 hover:bg-purple-500/25 disabled:opacity-40 text-purple-300 px-3 py-1.5 rounded-lg"
+                >
+                  📸 {tc.baselineScreenshotUrl ? "Atualizar baseline visual" : "Definir baseline visual"}
+                </button>
+                {tc.isAutomated && (
+                  <button
+                    onClick={() => (editingScriptId === tc.id ? setEditingScriptId(null) : openScriptEditor(tc))}
+                    className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg"
+                  >
+                    {editingScriptId === tc.id ? "Fechar editor" : "✏️ Ver/editar script"}
+                  </button>
+                )}
+                {tc.baselineScreenshotUrl && (
+                  <img
+                    src={`${API_URL}${tc.baselineScreenshotUrl}?t=${tc.id}`}
+                    alt="Baseline visual"
+                    title="Baseline visual atual"
+                    className="h-8 w-8 object-cover rounded border border-slate-700"
+                  />
+                )}
+              </div>
+
+              {liveExecutionId === tc.id && (
+                <div className="mb-3">
+                  <div className="text-xs text-red-400 mb-1 flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /> Ao vivo —
+                    transmitido direto do navegador, sem precisar de nenhuma configuração de tela.
+                  </div>
+                  <div className="w-full aspect-video bg-black rounded-lg border border-red-500/30 flex items-center justify-center overflow-hidden">
+                    {liveFrame ? (
+                      <img src={liveFrame} alt="Execução ao vivo" className="w-full h-full object-contain" />
+                    ) : (
+                      <span className="text-xs text-slate-600">Conectando...</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {editingScriptId === tc.id && (
+                <div className="mb-3 bg-slate-950 border border-slate-800 rounded-lg p-3">
+                  <div className="text-xs text-slate-500 mb-3">
+                    Do lado esquerdo, os passos em português (o que você escreveu). Do lado
+                    direito, o código Playwright que faz aquilo de verdade. Você já tem no escopo:{" "}
+                    <code className="text-slate-400">page</code>,{" "}
+                    <code className="text-slate-400">expect(valor).toContain(x)</code> /{" "}
+                    <code className="text-slate-400">.toBe(x)</code>, e{" "}
+                    <code className="text-slate-400">BASE_URL</code>.
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <div className="text-xs text-slate-500 mb-1 font-medium">📝 Passos (texto)</div>
+                      <div className="bg-slate-900 border border-slate-700 rounded-lg p-3 h-[300px] overflow-y-auto">
+                        <ol className="text-xs text-slate-400 list-decimal list-inside space-y-3">
+                          {tc.steps?.map((s, i) => (
+                            <li key={i} className="whitespace-pre-line">
+                              <span className="text-slate-300">{s.action}</span>
+                              <div className="text-slate-600 pl-4">→ {s.expected}</div>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-xs text-slate-500 mb-1 font-medium">💻 Código (editável)</div>
+                      <textarea
+                        className="w-full h-[300px] bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono outline-none focus:border-indigo-500 resize-none"
+                        value={scriptDraft}
+                        onChange={(e) => setScriptDraft(e.target.value)}
+                        spellCheck={false}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 mt-3">
+                    <button
+                      onClick={() => handleSaveScript(tc.id)}
+                      disabled={savingScript}
+                      className="text-xs bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white font-medium px-3 py-1.5 rounded-lg"
+                    >
+                      {savingScript ? "Salvando..." : "Salvar script"}
+                    </button>
+                    <button
+                      onClick={() => setEditingScriptId(null)}
+                      className="text-xs text-slate-500 hover:text-slate-300 px-3 py-1.5"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {runError && <div className="text-xs text-red-400 mb-2">{runError}</div>}
+
+              {result && (
+                <div className={`text-xs rounded-lg p-3 border ${
+                  result.status === "PASSED"
+                    ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-300"
+                    : "border-red-500/20 bg-red-500/5 text-red-300"
+                }`}>
+                  <div className="font-medium mb-1">
+                    {result.status === "PASSED" ? "✅ Passou" : "❌ Falhou"} · {result.durationMs}ms
+                  </div>
+                  {result.errorMessage && <div className="mb-2 text-red-400">{result.errorMessage}</div>}
+
+                  {result.visualDiff && (
+                    <div className={`mb-2 ${
+                      result.visualDiff.diffPercent > VISUAL_THRESHOLD ? "text-amber-400" : "text-slate-400"
+                    }`}>
+                      👁️ Agente Visual: {result.visualDiff.diffPercent}% de diferença em relação ao baseline
+                      {result.visualDiff.dimensionsChanged && " (o layout mudou de tamanho)"}
+                    </div>
+                  )}
+
+                  {result.loginScreenshotUrl && (
+                    <div className="mb-3">
+                      <div className="text-slate-500 mb-1">
+                        🔐 Tela logo após a tentativa de login automático (se ainda mostrar a tela de
+                        login, é sinal de que o login não funcionou)
+                      </div>
+                      <a href={`${API_URL}${result.loginScreenshotUrl}`} target="_blank" rel="noreferrer">
+                        <img
+                          src={`${API_URL}${result.loginScreenshotUrl}`}
+                          alt="Tela após tentativa de login"
+                          className="rounded-lg border border-amber-500/40 max-h-56"
+                        />
+                      </a>
+                    </div>
+                  )}
+
+                  {!!result.stepScreenshots?.length && (
+                    <div className="mb-3">
+                      <div className="text-slate-500 mb-1">
+                        🎬 Passo a passo ({result.stepScreenshots.length} tela(s)) — veja exatamente
+                        o que aconteceu em cada etapa
+                      </div>
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {result.stepScreenshots.map((s, i) => (
+                          <a
+                            key={i}
+                            href={`${API_URL}${s.url}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={s.label}
+                            className="shrink-0"
+                          >
+                            <img
+                              src={`${API_URL}${s.url}`}
+                              alt={s.label}
+                              className="h-24 rounded-lg border border-slate-700 hover:border-indigo-500 transition-colors"
+                            />
+                            <div className="text-[10px] text-slate-500 mt-1 w-24 truncate">{s.label}</div>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {result.videoUrl && (
+                    <div className="mb-2">
+                      <div className="text-slate-500 mb-1">🎥 Vídeo da execução (completo, do início ao fim)</div>
+                      <video
+                        src={`${API_URL}${result.videoUrl}`}
+                        controls
+                        className="rounded-lg border border-slate-800 max-h-64 max-w-full"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex gap-2">
+                    {result.evidenceUrl && (
+                      <div>
+                        <div className="text-slate-500 mb-1">Screenshot</div>
+                        <img
+                          src={`${API_URL}${result.evidenceUrl}`}
+                          alt="Evidência da execução"
+                          className="rounded-lg border border-slate-800 max-h-56"
+                        />
+                      </div>
+                    )}
+                    {result.visualDiff?.diffUrl && (
+                      <div>
+                        <div className="text-slate-500 mb-1">Diferenças destacadas</div>
+                        <img
+                          src={`${API_URL}${result.visualDiff.diffUrl}`}
+                          alt="Diferenças visuais destacadas"
+                          className="rounded-lg border border-amber-500/30 max-h-56"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
+      {exportIds && projectId && <ExportDialog projectId={projectId} ids={exportIds} onClose={() => setExportIds(null)} />}
     </div>
   );
 }
