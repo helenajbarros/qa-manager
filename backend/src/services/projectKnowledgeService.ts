@@ -55,6 +55,8 @@ export interface ProjectContext {
   modules: { name: string; cases: string[]; total: number }[];
   bugCounts: Record<string, number>;
   environments: string[];
+  /** ciclos mais recentes primeiro; só nome, status e contagem de execuções por status */
+  cycles: { name: string; status: string; counts: Record<string, number> }[];
   knowledge: { source: string; title: string; content: string }[];
 }
 
@@ -75,6 +77,16 @@ export async function buildContext(projectId: number): Promise<ProjectContext> {
   let envs: any[] = [];
   try { envs = (await query("SELECT name FROM project_environments WHERE project_id=$1 ORDER BY sort_order, name", [projectId])) as any[]; } catch { envs = []; }
   const know = await list(projectId);
+  const cycles: ProjectContext["cycles"] = [];
+  try {
+    const cy = (await query("SELECT id, name, status FROM test_cycles WHERE project_id=$1 ORDER BY id DESC LIMIT 5", [projectId])) as any[];
+    for (const c of cy) {
+      const rows = (await query("SELECT status, COUNT(*) AS n FROM test_executions WHERE cycle_id=$1 GROUP BY status", [c.id])) as any[];
+      const counts: Record<string, number> = {};
+      for (const r of rows) counts[String(r.status)] = Number(r.n);
+      cycles.push({ name: String(c.name), status: String(c.status || ""), counts });
+    }
+  } catch { /* ciclos indisponíveis: o resto do contexto segue */ }
   const bugCounts: Record<string, number> = {};
   for (const r of counts) bugCounts[String(r.status)] = Number(r.n);
   return {
@@ -82,6 +94,7 @@ export async function buildContext(projectId: number): Promise<ProjectContext> {
     modules: mods.map(m => { const all = byMod.get(Number(m.id)) || []; return { name: String(m.name), cases: all.slice(0, CASES_PER_MODULE), total: all.length }; }),
     bugCounts,
     environments: envs.map(e => String(e.name)),
+    cycles,
     knowledge: know.map(k => ({ source: k.source, title: k.title, content: scrubSecrets(k.content) })),
   };
 }

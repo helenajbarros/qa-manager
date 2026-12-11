@@ -9,12 +9,42 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: "criar-bug", title: "Como criar um bug",
     keywords: ["criar bug", "novo bug", "abrir bug", "registrar bug", "reportar", "cadastrar bug", "bug"],
-    body: "Abra o menu Bugs e use o botão de novo bug. Preencha título, descrição, severidade, prioridade, módulo e ambiente. Se quiser ligar o bug a um teste, escolha o Caso de teste (e, opcionalmente, o ciclo). Salve ao final.",
+    body: "Abra o menu Bugs e clique em \"+ Novo bug\". Preencha título, descrição, severidade, prioridade, módulo e ambiente. Se quiser ligar o bug a um teste, escolha o Caso de teste (e, opcionalmente, o ciclo). Salve ao final.",
   },
   {
     id: "vincular-caso", title: "Vincular um bug a um caso de teste e a um ciclo",
-    keywords: ["vincular", "vinculo", "caso de teste", "ciclo", "execucao", "falhou", "ligar bug"],
+    keywords: ["vincular", "vinculo", "no ciclo", "execucao", "falhou", "ligar bug", "vincular bug"],
     body: "Ao criar o bug, escolha o Caso de teste e, se quiser, o campo 'No ciclo'. O sistema marca a execução daquele caso como 'falhou' e grava o bug nela. Com um ciclo escolhido, só aquele ciclo é afetado. Sem ciclo escolhido, vale o ciclo ativo mais recente que tem o caso. Um bug já vinculado nunca é trocado, e uma execução que passou não é alterada nesse caso. Editar o bug e escolher o caso de teste também vincula.",
+  },
+  {
+    id: "criar-ciclo", title: "Como criar um ciclo de teste",
+    keywords: ["criar ciclo", "novo ciclo", "ciclo de teste", "ciclos de teste", "cadastrar ciclo", "abrir ciclo", "adicionar testes", "plano de teste", "plano"],
+    body: "Abra o menu Ciclos de Teste e clique em \"+ Novo ciclo\". Preencha o Nome (obrigatório) e, se quiser, Versão, Status, Data início, Data fim, Tipos de teste e Descrição, e salve. Depois clique em \"▶ Abrir\" no ciclo e use \"+ Adicionar testes\" para escolher os casos de teste que entram nele. O botão Plano mostra se o plano de teste já foi criado (✅ Plano) ou ainda está pendente (⚠️ Plano).",
+  },
+  {
+    id: "executar-teste", title: "Como registrar o resultado de um teste",
+    keywords: ["executar teste", "registrar resultado", "resultado do teste", "marcar passou", "marcar falhou", "executar caso", "evidencia", "anexar evidencia", "executar"],
+    body: "Abra o ciclo (\"▶ Abrir\") e, na lista de execuções, clique no botão ▶ da linha do caso. Escolha o Status do resultado, escreva um Comentário, informe a URL de evidência ou anexe arquivos de evidência, e use \"Vincular bug\" se já existir um bug para essa falha. Salve ao final.",
+  },
+  {
+    id: "criar-modulo", title: "Como criar um módulo",
+    keywords: ["criar modulo", "novo modulo", "cadastrar modulo", "adicionar modulo"],
+    body: "Abra o menu Módulos e clique em \"+ Novo módulo\". Informe o Nome e, se quiser, a Descrição. Os casos de teste pertencem a um módulo, então crie o módulo antes dos casos.",
+  },
+  {
+    id: "criar-caso", title: "Como criar um caso de teste",
+    keywords: ["criar caso", "novo caso", "caso de teste", "casos de teste", "cadastrar caso", "importar excel", "importar planilha", "exportar"],
+    body: "Abra o menu Casos de Teste e clique em \"+ Novo caso\". Escolha o módulo e preencha título, pré-condições, passos, resultado esperado e prioridade. A mesma tela permite importar casos de uma planilha Excel e exportar pelo botão Exportar.",
+  },
+  {
+    id: "criar-projeto", title: "Como criar um projeto",
+    keywords: ["criar projeto", "novo projeto", "cadastrar projeto", "projetos", "logo do projeto"],
+    body: "Admin e Gerente abrem Administração → Projetos e criam um novo projeto com Nome, Descrição e, se quiser, a Logo. Para uma pessoa enxergar o projeto, vincule-a a ele na tela Usuários (quem não é Admin só vê os projetos vinculados).",
+  },
+  {
+    id: "dashboard", title: "Dashboard e filtros",
+    keywords: ["dashboard", "painel", "indicadores", "taxa de sucesso", "taxa de falha", "periodo", "exportar relatorio"],
+    body: "O Dashboard mostra casos cadastrados, total executado, taxas de sucesso e de falha, bloqueados, não executados e bugs, com gráficos por status. Dá para filtrar por Período, Ciclo, Módulo e Status da execução. O botão Exportar gera os relatórios.",
   },
   {
     id: "atribuir-mencionar", title: "Atribuir um bug e mencionar alguém",
@@ -48,7 +78,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "modulo-tag", title: "Módulo preenchido pela tag do título",
-    keywords: ["modulo", "tag", "colchetes", "titulo", "mobile", "tipo de teste"],
+    keywords: ["tag do titulo", "tag no titulo", "colchetes", "mobile", "tipo de teste", "modulo pela tag", "modulo importado"],
     body: "Ao importar do ClickUp, o módulo pode vir da tag entre colchetes no título, como [Editais]. [E-mail] vai para o módulo Notificações. Tags de plataforma como [Mobile], [Web] ou [Android] não viram módulo: vale a próxima tag, e o tipo de teste do bug pode ser Mobile. Tags sem módulo correspondente deixam o módulo vazio.",
   },
   {

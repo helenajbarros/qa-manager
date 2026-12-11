@@ -57,6 +57,14 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.12.3: chat responde sobre ciclos de teste
+- "No último ciclo, qual a porcentagem de erros?" agora usa os resultados reais das execuções, e não uma busca nos títulos dos casos.
+- A resposta mostra o total, quantas passaram, falharam, foram bloqueadas ou não executadas, e a taxa de erro (falhou) sobre o total e sobre o que já foi executado.
+- "Último ciclo" = o criado mais recentemente. Também aceita o nome do ciclo ou "últimos ciclos" (até 5). Só nomes e contagens: nada de bugs ou pessoas.
+## v1.12.2: chat de ajuda responde melhor
+- Novos guias: criar ciclo de teste, registrar resultado, criar módulo, criar caso, criar projeto e dashboard.
+- A busca só devolve um guia quando o título ou as palavras-chave batem. Antes, "criar um ciclo" devolvia os guias de bug.
+- "Que projeto é o PTHI?" / "sobre o projeto" devolve um resumo (módulos, casos, bugs, ambientes). Se o projeto não tem a resposta, o chat segue para os guias de uso.
 ## v1.12.1: novo ícone do chat
 - O botão e o painel do chat usam um balão de conversa com um bug dentro (no lugar do emoji).
 

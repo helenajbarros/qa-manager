@@ -28,6 +28,19 @@ describe("busca nos guias", () => {
     expect(searchTopics("como libero o autopilot para alguem")[0].id).toBe("autopilot-acesso");
     expect(searchTopics("sincronizar status do clickup")[0].id).toBe("clickup");
   });
+  it("acha os guias de ciclo, execução, módulo, caso, projeto e dashboard", () => {
+    expect(searchTopics("me diga como é que eu faço para criar um ciclo de teste")[0].id).toBe("criar-ciclo");
+    expect(searchTopics("como registrar o resultado de um teste")[0].id).toBe("executar-teste");
+    expect(searchTopics("como criar um módulo")[0].id).toBe("criar-modulo");
+    expect(searchTopics("como criar um caso de teste")[0].id).toBe("criar-caso");
+    expect(searchTopics("como criar um projeto")[0].id).toBe("criar-projeto");
+    expect(searchTopics("o que mostra o dashboard")[0].id).toBe("dashboard");
+  });
+  it("criar ciclo não devolve os guias de bug", () => {
+    const ids = searchTopics("como criar um ciclo de teste").map(t => t.id);
+    expect(ids[0]).toBe("criar-ciclo");
+    expect(ids).not.toContain("criar-bug");
+  });
   it("não devolve nada para assunto que não existe", () => {
     expect(searchTopics("receita de bolo de cenoura")).toEqual([]);
   });

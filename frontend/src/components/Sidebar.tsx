@@ -294,7 +294,7 @@ export default function Sidebar() {
             Sair
           </button>
           <div style={{ fontSize: 10, color: "var(--text-muted)", textAlign: "center", marginTop: 8, opacity: 0.5 }}>
-            v1.12.1
+            v1.12.3
           </div>
         </div>
       )}

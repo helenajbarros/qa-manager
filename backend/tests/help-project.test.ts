@@ -31,6 +31,10 @@ function fakeDb(opts: { access?: boolean } = {}) {
       { module_id: 1, title: "Inscrever candidato no edital" }, { module_id: 1, title: "Cancelar inscrição" }, { module_id: 2, title: "Cadastrar usuário" }];
     if (/FROM bugs WHERE project_id/i.test(sql)) return [{ status: "open", n: "3" }, { status: "fixed", n: 2 }];
     if (/FROM project_environments/i.test(sql)) return [{ name: "Homologação" }];
+    if (/FROM test_cycles WHERE project_id/i.test(sql)) return [{ id: 9, name: "Sprint 12", status: "active" }, { id: 8, name: "Sprint 11", status: "closed" }];
+    if (/FROM test_executions WHERE cycle_id/i.test(sql)) return params[0] === 9
+      ? [{ status: "passed", n: 30 }, { status: "failed", n: 8 }, { status: "blocked", n: 2 }, { status: "not_executed", n: 10 }]
+      : [{ status: "passed", n: 5 }, { status: "failed", n: 5 }];
     if (/FROM project_knowledge WHERE project_id=\$1 AND source/i.test(sql)) return [];
     if (/FROM project_knowledge/i.test(sql)) return knowledge;
     if (/FROM app_settings/i.test(sql)) return [{ key: "help_ai_project_data", value: switchOn ? "1" : "0" }];
@@ -101,7 +105,48 @@ describe("respostas locais (sem IA)", () => {
     const c2 = await buildContext(1);
     expect(answerLocal(c2, "o que o robô aprendeu?").answer).toMatch(/Ainda não há conhecimento/);
   });
-  it("não inventa quando não acha", () => expect(answerLocal(ctx, "qual a cor do logo do projeto?").answer).toMatch(/Não encontrei/));
+  it("não inventa quando não acha", () => {
+    const r = answerLocal(ctx, "qual a cor do logo do projeto?");
+    expect(r.answer).toMatch(/Não encontrei/);
+    expect(r.found).toBe(false);
+  });
+  it("'que projeto é' devolve o resumo do projeto", () => {
+    const r = answerLocal(ctx, "me diga que projeto é pthi");
+    expect(r.found).toBe(true);
+    expect(r.answer).toContain(`Projeto ${ctx.name}`);
+    expect(r.answer).toMatch(/módulo\(s\)/);
+    expect(r.answer).toContain("Editais");
+  });
+  it("porcentagem de erros do último ciclo", () => {
+    const r = answerLocal(ctx, "no ultimo ciclo do pthi qual a porcentagem de erros");
+    expect(r.found).toBe(true);
+    expect(r.answer).toContain("Sprint 12");
+    expect(r.answer).toContain("50 execução(ões)");
+    expect(r.answer).toContain("8 falharam (16%)");
+    expect(r.answer).toContain("Taxa de erro (falhou): 16% do total e 20% do que já foi executado (40)");
+    expect(r.answer).not.toContain("Sprint 11");
+    expect(r.answer).not.toMatch(/Casos de teste relacionados/);
+  });
+  it("ciclo citado pelo nome e lista de ciclos", () => {
+    expect(answerLocal(ctx, "taxa de falha do ciclo Sprint 11").answer).toContain("5 falharam (50%)");
+    const all = answerLocal(ctx, "mostre os ultimos ciclos").answer;
+    expect(all).toContain("Sprint 12"); expect(all).toContain("Sprint 11");
+  });
+  it("ciclo sem execuções ou projeto sem ciclos", () => {
+    expect(answerLocal({ ...ctx, cycles: [] }, "qual o ultimo ciclo").answer).toMatch(/ainda não tem ciclos/);
+    expect(answerLocal({ ...ctx, cycles: [{ name: "Vazio", status: "active", counts: {} }] }, "ultimo ciclo").answer).toMatch(/ainda não tem execuções/);
+  });
+  it("o contexto da IA inclui os ciclos só com contagens", () => {
+    const c = contextForAi(ctx);
+    expect(c).toContain("Sprint 12"); expect(c).toContain("8 failed");
+  });
+  it("'sobre o projeto' também devolve o resumo", () => {
+    expect(answerLocal(ctx, "fale sobre o projeto").answer).toContain(`Projeto ${ctx.name}`);
+  });
+  it("'que projeto é' é reconhecido como pergunta de projeto, mas 'como criar um projeto' não", () => {
+    expect(looksLikeProjectQuestion("me diga que projeto é pthi", ctx)).toBe(true);
+    expect(looksLikeProjectQuestion("como criar um projeto", ctx)).toBe(false);
+  });
   it("o contexto da IA não tem título de bug e limita o conhecimento", () => {
     const big: ProjectContext = { ...ctx, knowledge: [{ source: "autopilot", title: "G", content: "x".repeat(50000) }] };
     const t = contextForAi(big);

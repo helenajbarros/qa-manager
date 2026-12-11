@@ -15,24 +15,27 @@ const words = (s: string) => norm(s).split(/[^a-z0-9]+/).filter(w => w.length > 
 
 const STOP = new Set(["como", "para", "que", "uma", "um", "com", "dos", "das", "nao", "meu", "minha", "onde", "quando", "fazer", "faco", "posso", "esta", "esse", "essa", "por", "mais", "tem", "ver", "uso", "usar", "isso", "sistema"]);
 
-/** pontua cada guia pelas palavras da pergunta que aparecem no título, nas palavras-chave e no texto */
+/**
+ * Pontua cada guia. Um guia só entra no resultado se houver acerto no título ou nas palavras-chave:
+ * acerto só no texto do corpo não basta (evita devolver um guia que só "parece" com a pergunta).
+ */
 export function searchTopics(question: string, limit = 3): HelpTopic[] {
   const qWords = words(question).filter(w => !STOP.has(w));
   const qNorm = norm(question);
-  if (!qWords.length && !qNorm.trim()) return [];
+  if (!qWords.length) return [];
   const scored = HELP_TOPICS.map(t => {
-    let score = 0;
+    let strong = 0, weak = 0;
     for (const kw of t.keywords) {
       const k = norm(kw);
-      if (k.length > 2 && qNorm.includes(k)) score += k.includes(" ") ? 4 : 3;
+      if (k.length > 2 && qNorm.includes(k)) strong += k.includes(" ") ? 4 : 3;
     }
     const title = norm(t.title), body = norm(t.body);
     for (const w of qWords) {
-      if (title.includes(w)) score += 2;
-      if (body.includes(w)) score += 1;
+      if (title.includes(w)) strong += 2;
+      else if (body.includes(w)) weak += 1;
     }
-    return { t, score };
-  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+    return { t, score: strong > 0 ? strong + weak * 0.5 : 0 };
+  }).filter(x => x.score >= 3).sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map(x => x.t);
 }
 
@@ -121,13 +124,18 @@ export interface ProjectOpts { ctx: ProjectContext; aiAllowed: boolean }
 
 export async function ask(userId: number, question: string, project?: ProjectOpts): Promise<HelpAnswer> {
   // pergunta sobre o projeto
-  if (project && looksLikeProjectQuestion(question, project.ctx)) {
+  // "como faço…" com guia correspondente: o guia vence, a menos que a pergunta cite um módulo do projeto
+  const howTo = /\b(como|onde fica|passo a passo)\b/.test(norm(question));
+  const guideFirst = howTo && searchTopics(question, 1).length > 0
+    && !project?.ctx.modules.some(m => m.name.length > 2 && norm(question).includes(norm(m.name)));
+  if (project && !guideFirst && looksLikeProjectQuestion(question, project.ctx)) {
     if (aiEnabled() && project.aiAllowed && remaining(userId) > 0) {
       const text = await askClaude(question, contextForAi(project.ctx));
       if (text) { consume(userId); return { mode: "ia", answer: text, sources: [`Projeto ${project.ctx.name}`], remaining: remaining(userId) }; }
     }
     const l = answerLocal(project.ctx, question);
-    return { mode: "basico", ...l, remaining: remaining(userId) };
+    if (l.found) return { mode: "basico", answer: l.answer, sources: l.sources, remaining: remaining(userId) };
+    // sem resposta no projeto: segue para os guias de uso, mas sem inventar nada
   }
 
   // dúvida de uso do sistema
