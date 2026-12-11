@@ -1,30 +1,22 @@
-# QA Autopilot — ambiente completo (Postgres + Redis + Backend/Chromium + Frontend).
-#   Subir:   docker compose up --build        (ou dê dois cliques em iniciar.bat)
-#   Parar:   docker compose down              (ou parar.bat)
-# O código é copiado para dentro das imagens: não depende do node_modules do seu PC.
-# Mudou o código? Rode "docker compose up --build" de novo.
-# Configurações: arquivo ".env" na raiz (criado pelo iniciar.bat). Nada é obrigatório.
+# Sobe o QA Manager inteiro (banco + backend + frontend) com um único comando:
+#   docker compose up --build
+#
+# Antes de rodar, copie .env.docker.example para .env e ajuste as senhas/segredos.
+
 services:
-  postgres:
+  db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: qamanager
-      POSTGRES_PASSWORD: qamanager
-      POSTGRES_DB: qamanager
+      POSTGRES_USER: ${POSTGRES_USER:-qa_manager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qa_manager}
+      POSTGRES_DB: ${POSTGRES_DB:-qa_manager}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"   # só para inspecionar o banco de fora se precisar (ex: pgAdmin)
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U qamanager"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qa_manager}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -32,64 +24,44 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
-    shm_size: "1gb"
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
+      db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://qamanager:qamanager@postgres:5432/qamanager?schema=public
-      REDIS_URL: redis://redis:6379
-      PORT: "3333"
-      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3333}
-      TZ: ${TZ:-America/Sao_Paulo}
-      JWT_SECRET: ${JWT_SECRET:-qa-autopilot-segredo-local-troque-no-.env}
+      PORT: 3001
+      # NODE_ENV=production faria o backend exigir conexão SSL com o banco
+      # (ver backend/src/database/connection.ts). O Postgres deste compose
+      # é uma imagem simples, sem SSL configurado — por isso mantemos
+      # "development" aqui mesmo rodando via Docker.
+      NODE_ENV: development
+      JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-qa_manager}:${POSTGRES_PASSWORD:-qa_manager}@db:5432/${POSTGRES_DB:-qa_manager}
+      FRONTEND_URL: http://localhost:8080
+      # E-mail (opcional): sem SMTP_HOST e SMTP_FROM o envio fica desligado. Veja EMAIL.md.
+      # Chat de ajuda com IA (opcional): sem a chave ele funciona em modo básico. Veja HELP_CHAT.md.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      EXECUTION_CONCURRENCY: ${EXECUTION_CONCURRENCY:-2}
-      AI_MODEL: ${AI_MODEL:-}
-      AI_BASE_URL: ${AI_BASE_URL:-}
-      AI_API_KEY: ${AI_API_KEY:-}
-      FRONTEND_URL: ${FRONTEND_URL:-}
-      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
-      DRIVE_UPLOAD_URL: ${DRIVE_UPLOAD_URL:-}
-      DRIVE_UPLOAD_SECRET: ${DRIVE_UPLOAD_SECRET:-}
-      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
-      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
-      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
-      R2_BUCKET: ${R2_BUCKET:-}
-      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
-      EVIDENCE_KEEP_DAYS_AFTER_CLOSE: ${EVIDENCE_KEEP_DAYS_AFTER_CLOSE:-5}
-      NETWORK_LOG: ${NETWORK_LOG:-failed}
-      NETWORK_LOG_DAYS: ${NETWORK_LOG_DAYS:-14}
-      VIDEO_MODE: ${VIDEO_MODE:-always}
-      VIDEO_RETENTION_DAYS: ${VIDEO_RETENTION_DAYS:-14}
-      EXECUTION_TIMEOUT_MS: ${EXECUTION_TIMEOUT_MS:-300000}
-      ACTION_TIMEOUT_MS: ${ACTION_TIMEOUT_MS:-15000}
-      RECORDER_MAX_SESSIONS: ${RECORDER_MAX_SESSIONS:-3}
-      RECORDER_TTL_MINUTES: ${RECORDER_TTL_MINUTES:-30}
-    ports:
-      - "127.0.0.1:3333:3333"
+      HELP_AI_MODEL: ${HELP_AI_MODEL:-}
+      HELP_AI_DAILY_LIMIT: ${HELP_AI_DAILY_LIMIT:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080/qa-manager}
     volumes:
-      - backend_uploads:/app/uploads
-    healthcheck:
-      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3333/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
-      interval: 10s
-      timeout: 5s
-      retries: 30
-      start_period: 90s
+      - uploads_data:/app/uploads
+    ports:
+      - "3002:3001"   # acesso direto à API, útil pra depurar
 
   frontend:
     build: ./frontend
     restart: unless-stopped
     depends_on:
       - backend
-    environment:
-      VITE_API_URL: http://localhost:3333
     ports:
-      - "127.0.0.1:5173:5173"
+      - "8080:80"
 
 volumes:
-  pgdata:
-  backend_uploads:
+  db_data:
+  uploads_data:
