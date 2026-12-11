@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { useProject } from "../context/ProjectContext";
 import { autopilotApi } from "../services/resources";
 
 /**
@@ -8,6 +9,7 @@ import { autopilotApi } from "../services/resources";
  */
 export default function AutopilotPage() {
   const { user, isAdmin } = useAuth();
+  const { currentProject } = useProject();
   const allowed = !!user?.can_autopilot;
   const [url, setUrl] = useState("");
   const [draft, setDraft] = useState("");
@@ -47,7 +49,12 @@ export default function AutopilotPage() {
     );
   }
 
-  const open = () => { if (url) window.open(url, "_blank", "noopener,noreferrer"); };
+  // abre o Autopilot já no projeto em que você está (o Autopilot casa pelo vínculo de envio ou pelo nome)
+  const open = () => {
+    if (!url) return;
+    const q = currentProject ? `?qm_project=${encodeURIComponent(String(currentProject.id))}&qm_name=${encodeURIComponent(currentProject.name)}` : "";
+    window.open(`${url}/${q}`, "_blank", "noopener,noreferrer");
+  };
 
   return (
     <div className="page">
@@ -62,9 +69,10 @@ export default function AutopilotPage() {
         {loading ? <div style={{ color: "var(--text-muted)" }}>Carregando…</div> : url ? (
           <>
             <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 10 }}>
-              O Autopilot abre numa janela separada, com o login dele. Em breve ele passa a usar o mesmo login do QA Manager.
+              O Autopilot abre numa janela separada, com o login dele, já no projeto que está selecionado aqui. Em breve ele passa a usar o mesmo login do QA Manager.
             </div>
             <button className="btn btn-primary" onClick={open}>Abrir o Autopilot ↗</button>
+            {currentProject && <span style={{ marginLeft: 10, fontSize: 12, color: "var(--text-muted)" }}>no projeto <b>{currentProject.name}</b></span>}
             <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 8 }}>{url}</div>
           </>
         ) : (

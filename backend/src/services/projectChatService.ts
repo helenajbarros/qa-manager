@@ -4,7 +4,7 @@ const norm = (s: string) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g,
 const words = (s: string) => norm(s).split(/[^a-z0-9]+/).filter(w => w.length > 2);
 const STOP = new Set(["como", "para", "que", "uma", "um", "com", "dos", "das", "nao", "meu", "minha", "onde", "quando", "qual", "quais", "tem", "ter", "sobre", "projeto", "deste", "desse", "esse", "essa", "isso", "mais", "ver", "foi", "sao", "esta", "aprendeu", "robo"]);
 
-const PROJECT_WORDS = ["ciclo", "ciclos", "taxa de erro", "taxa de falha", "porcentagem", "percentual", "que projeto", "qual projeto", "o que e o projeto", "o que e este projeto", "o que e esse projeto", "sobre o projeto", "sobre este projeto", "sobre esse projeto", "resumo do projeto", "modulo", "modulos", "casos de teste", "quantos", "quantas", "aprendeu", "aprendizado", "entendimento", "ambiente", "ambientes", "robo aprendeu", "ia aprendeu", "o que cobre", "cobertura"];
+const PROJECT_WORDS = ["rodada do robo", "ultima rodada", "mapa do sistema", "telas mapeadas", "mapeou", "ciclo", "ciclos", "taxa de erro", "taxa de falha", "porcentagem", "percentual", "que projeto", "qual projeto", "o que e o projeto", "o que e este projeto", "o que e esse projeto", "sobre o projeto", "sobre este projeto", "sobre esse projeto", "resumo do projeto", "modulo", "modulos", "casos de teste", "quantos", "quantas", "aprendeu", "aprendizado", "entendimento", "ambiente", "ambientes", "robo aprendeu", "ia aprendeu", "o que cobre", "cobertura"];
 
 /** a pergunta é sobre o projeto (e não sobre como usar o sistema)? */
 export function looksLikeProjectQuestion(question: string, ctx: ProjectContext): boolean {
@@ -64,7 +64,7 @@ export function answerLocal(ctx: ProjectContext, question: string): { answer: st
   const parts: string[] = [];
 
   // 1) o que o robô/IA aprendeu
-  if (/(aprend|entendimento|robo|\bia\b|conhecimento)/.test(q)) {
+  if (/(aprend|entendimento|robo|\bia\b|conhecimento|rodada|mapa do sistema|mapeou|telas mapeadas)/.test(q)) {
     if (!ctx.knowledge.length) {
       parts.push("Ainda não há conhecimento do robô guardado para este projeto. Ele chega quando o Autopilot envia o entendimento do sistema ao QA Manager.");
     } else {

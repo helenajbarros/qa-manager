@@ -57,6 +57,10 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.12.6: Autopilot abre no mesmo projeto
+- "Abrir o Autopilot" passa o projeto selecionado no QA Manager (id e nome). O Autopilot (v28.44+) abre nesse projeto: primeiro pelo vínculo de envio ("Enviar ao QA Manager"), depois pelo nome. Se não achar, avisa e mantém o projeto que estava aberto.
+## v1.12.5: chat responde sobre a rodada e o mapa de telas do robô
+- Perguntas como "como foi a última rodada do robô?" e "quais telas o robô mapeou?" são respondidas com o que o Autopilot enviou (v28.43+), sem sair do servidor.
 ## v1.12.4: a lista de Bugs mostrava só os 50 mais novos
 - A tela de Bugs (e Plano de teste, detalhe do bug e Ciclos) pedia a lista sem informar o limite, e o servidor devolvia só os 50 bugs mais recentes. Os mais antigos não apareciam, nem nos contadores (Abertos, Corrigidos…), embora existissem e fossem sincronizados com o ClickUp.
 - Agora essas telas pedem até 2000 bugs. Sem limite informado, o padrão do servidor continua em 50.

@@ -140,6 +140,16 @@ describe("respostas locais (sem IA)", () => {
     const c = contextForAi(ctx);
     expect(c).toContain("Sprint 12"); expect(c).toContain("8 failed");
   });
+  it("rodada e mapa de telas do robô vêm do conhecimento guardado", async () => {
+    knowledge = [
+      { source: "autopilot", title: "Última rodada do robô — PTHI", content: "ÚLTIMA RODADA do robô (10/12/2026): 40 teste(s), 34 passaram (85%), 6 falharam (15%).", updated_at: "2026-12-11" },
+      { source: "autopilot", title: "Mapa de telas do robô — PTHI", content: "MAPA DO SISTEMA: 12 tela(s).\n- /editais — Editais", updated_at: "2026-12-11" },
+    ];
+    const c2 = await buildContext(1);
+    expect(answerLocal(c2, "como foi a ultima rodada do robo no pthi").answer).toContain("34 passaram (85%)");
+    expect(answerLocal(c2, "quais telas o robo mapeou").answer).toContain("/editais");
+    expect(looksLikeProjectQuestion("como foi a ultima rodada do robo", c2)).toBe(true);
+  });
   it("'sobre o projeto' também devolve o resumo", () => {
     expect(answerLocal(ctx, "fale sobre o projeto").answer).toContain(`Projeto ${ctx.name}`);
   });
