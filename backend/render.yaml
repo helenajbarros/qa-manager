@@ -32,3 +32,9 @@ services:
         sync: false
       - key: APP_PUBLIC_URL
         sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: HELP_AI_MODEL
+        sync: false
+      - key: HELP_AI_DAILY_LIMIT
+        sync: false

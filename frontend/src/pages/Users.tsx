@@ -1,6 +1,6 @@
 import { pageWindow } from "../utils/pagination";
 import { useState, useEffect, useCallback, useRef, ChangeEvent } from "react";
-import { usersApi, projectsApi, authApi } from "../services/resources.js";
+import { usersApi, projectsApi, authApi, helpApi } from "../services/resources.js";
 import { useProject } from "../context/ProjectContext.js";
 import { useAuth } from "../context/AuthContext.js";
 import { Loading, ErrorMsg, Empty, Modal, ConfirmModal, Field, Select } from "../components/UI.js";
@@ -268,6 +268,34 @@ function ProjectAccessModal({ user, projects, onClose }) {
 }
 
 /** Só para o admin: mostra se o envio de e-mail está ligado e deixa mandar um e-mail de teste para si. */
+function HelpAiBar() {
+  const [st, setSt] = useState<{ on: boolean; ai: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    helpApi.getSettings().then((r: any) => { const d = r?.data ?? r; setSt({ on: !!d.project_data_to_ai, ai: !!d.ai }); }).catch(() => setSt(null));
+  }, []);
+  if (!st) return null;
+  async function toggle(v: boolean) {
+    setBusy(true);
+    try { const r: any = await helpApi.setSettings(v); const d = r?.data ?? r; setSt({ on: !!d.project_data_to_ai, ai: !!d.ai }); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card" style={{ padding: "10px 14px", marginBottom: 12, fontSize: 13 }}>
+      <strong>Chat de ajuda</strong>{" "}
+      <span style={{ color: "var(--text-muted)" }}>{st.ai ? "IA ligada" : "modo básico (sem IA)"}</span>
+      <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, cursor: st.ai ? "pointer" : "not-allowed", opacity: st.ai ? 1 : 0.6 }}>
+        <input type="checkbox" checked={st.on} disabled={busy || !st.ai} onChange={e => toggle(e.target.checked)} />
+        <span>
+          Permitir que a IA receba a <strong>estrutura do projeto</strong> (nomes de módulos, títulos dos casos e o que o robô aprendeu) para responder dúvidas sobre ele.
+          <span style={{ display: "block", color: "var(--text-muted)", fontSize: 12 }}>
+            Desligado por padrão. Títulos e descrições de bugs, comentários e dados de pessoas nunca são enviados. Sem isso, o chat responde sobre o projeto só com busca local, sem enviar nada para fora.
+          </span>
+        </span>
+      </label>
+    </div>
+  );
+}
+
 function MailStatusBar() {
   const [st, setSt] = useState<{ enabled: boolean; resetEnabled: boolean; from: string | null } | null>(null);
   const [msg, setMsg] = useState("");
@@ -427,6 +455,7 @@ export default function Users() {
   return (
     <div className="page">
       {isAdmin && <MailStatusBar />}
+      {isAdmin && <HelpAiBar />}
       <div className="page-header">
         <h1>Usuários & Permissões</h1>
         <button data-testid="btn-novo-usuario" className="btn btn-primary" onClick={() => setModal({ mode:"create" })}>

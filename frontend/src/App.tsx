@@ -19,6 +19,7 @@ import Users      from "./pages/Users.js";
 import Projects   from "./pages/Projects.js";
 import Backup     from "./pages/Backup.js";
 import AutopilotPage from "./pages/Autopilot.js";
+import HelpChat from "./components/HelpChat.js";
 
 interface GuardProps {
   children: ReactNode;
@@ -140,6 +141,7 @@ export default function App() {
             <Route path="*"             element={<Navigate to="/" replace />} />
           </Routes>
         </main>
+        <HelpChat />
       </div>
     </ErrorBoundary>
   );

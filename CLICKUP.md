@@ -57,6 +57,20 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.12.1: novo ícone do chat
+- O botão e o painel do chat usam um balão de conversa com um bug dentro (no lugar do emoji).
+
+## v1.12.0: o chat também responde sobre o projeto
+- Com um projeto selecionado, o chat responde sobre módulos, casos de teste, contagem de bugs, ambientes e o que o robô aprendeu. Só para quem tem acesso ao projeto.
+- Padrão: busca local, sem enviar nada para fora. Em **Usuários → Chat de ajuda**, o admin pode permitir que a IA receba a estrutura do projeto. Desligado por padrão. Bugs (títulos, descrições, comentários) nunca vão para a IA.
+- Novo armazenamento de conhecimento por projeto, com máscara de segredos. O ícone do chat é um balão de conversa com um bug dentro.
+
+## v1.11.0: chat de ajuda com voz
+- Botão **Ajuda** (balão de chat com um bug) em todas as telas: tira dúvidas de uso do QA Manager, digitando ou falando.
+- Modo básico (busca nos guias, sem custo) e modo com IA opcional (Claude, só com base nos guias). Veja `HELP_CHAT.md`.
+- Nenhum dado do sistema vai para a IA, e o chat não executa ações.
+- Limite diário de perguntas com IA por pessoa; acabando, volta ao modo básico.
+
 ## v1.10.0: acesso ao Autopilot controlado pelo admin
 - Novo menu **Automação → Autopilot**, que só aparece para o admin e para quem o admin liberar. Abre o Autopilot numa janela própria (o login dele ainda é separado).
 - Em **Usuários**, coluna **Autopilot** (só admin vê): caixa "liberado" por pessoa. Todos começam sem acesso; admin tem sempre.

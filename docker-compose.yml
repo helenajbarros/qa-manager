@@ -38,6 +38,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-qa_manager}:${POSTGRES_PASSWORD:-qa_manager}@db:5432/${POSTGRES_DB:-qa_manager}
       FRONTEND_URL: http://localhost:8080
       # E-mail (opcional): sem SMTP_HOST e SMTP_FROM o envio fica desligado. Veja EMAIL.md.
+      # Chat de ajuda com IA (opcional): sem a chave ele funciona em modo básico. Veja HELP_CHAT.md.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      HELP_AI_MODEL: ${HELP_AI_MODEL:-}
+      HELP_AI_DAILY_LIMIT: ${HELP_AI_DAILY_LIMIT:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}

@@ -173,3 +173,11 @@ export const clickupApi = {
   setImport: (on: boolean, project_id?: number) => api.put<ClickupStatus>("/integrations/clickup/config", { import_on: on, import_project_id: project_id }),
   sync: (project_id?: number)        => api.post<ClickupSyncResult>("/integrations/clickup/sync", { project_id }),
 };
+
+export interface HelpAnswer { mode: "ia" | "basico"; answer: string; sources: string[]; remaining: number }
+export const helpApi = {
+  status: () => api.get<{ ai: boolean; limit: number; remaining: number }>("/help/status"),
+  ask:    (question: string, projectId?: number | null) => api.post<HelpAnswer>("/help/ask", projectId ? { question, project_id: projectId } : { question }),
+  getSettings: () => api.get<{ project_data_to_ai: boolean; ai: boolean }>("/help/settings"),
+  setSettings: (project_data_to_ai: boolean) => api.put<{ project_data_to_ai: boolean; ai: boolean }>("/help/settings", { project_data_to_ai }),
+};
