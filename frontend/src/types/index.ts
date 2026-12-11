@@ -222,6 +222,8 @@ export interface BugFilters {
   severity?: BugSeverity;
   assigned_to_id?: number;
   search?: string;
+  /** quantos bugs por página (o servidor devolve só 50 se não for informado) */
+  limit?: number;
 }
 
 export interface TestCaseFilters {

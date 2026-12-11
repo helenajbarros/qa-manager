@@ -674,7 +674,7 @@ export default function BugDetail() {
   const { data: modules }   = useAsync(() => modulesApi.list(pid?{project_id:pid}:{}), [pid]);
   const { data: testCases } = useAsync(() => testCasesApi.list(pid?{project_id:pid, limit:9999}:{limit:9999}), [pid]);
   const { data: users, refetch: refetchUsers } = useAsync(() => usersApi.mentions().catch(() => usersApi.list()), []);
-  const { data: allBugs }   = useAsync(() => bugsApi.list(pid?{project_id:pid}:{}), [pid]);
+  const { data: allBugs }   = useAsync(() => bugsApi.list(pid?{project_id:pid, limit:2000}:{limit:2000}), [pid]);
   const bugPid = (bug as any)?.project_id || pid;
   const [envOpts, setEnvOpts] = useState<{value:string,label:string,color:string}[]>([]);
   useEffect(() => {

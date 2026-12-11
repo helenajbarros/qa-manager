@@ -190,7 +190,7 @@ export default function TestPlan() {
 
       const [mR, bR, tcR, pR] = await Promise.all([
         modulesApi.list(cpid ? {project_id: cpid} : {}),
-        bugsApi.list(cpid ? {project_id: cpid} : {}),
+        bugsApi.list(cpid ? {project_id: cpid, limit: 2000} : {limit: 2000}),
         testCasesApi.list(cpid ? {project_id: cpid, limit: 9999} : {limit: 9999}),
         testPlansApi.get(cycleId),
       ]);

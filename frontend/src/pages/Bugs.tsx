@@ -292,7 +292,7 @@ export default function Bugs() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { data: bugs,      loading: l1, error: e1, refetch } = useAsync(() => bugsApi.list(pid ? {project_id:pid} : {}), [pid, location.state?.refresh]);
+  const { data: bugs,      loading: l1, error: e1, refetch } = useAsync(() => bugsApi.list(pid ? {project_id:pid, limit:2000} : {limit:2000}), [pid, location.state?.refresh]);
   const { data: modules,   loading: l2, error: e2 }          = useAsync(() => modulesApi.list(pid ? {project_id:pid} : {}), [pid]);
   const { data: testCases }                                   = useAsync(() => testCasesApi.list(pid ? {project_id:pid, limit:9999} : {limit:9999}), [pid]);
   const { data: cycles }                                      = useAsync(() => cyclesApi.list(pid ? {project_id:pid} : {}), [pid]);

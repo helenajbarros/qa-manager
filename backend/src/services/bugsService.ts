@@ -75,6 +75,9 @@ async function attachAll(bug: any) {
   return { ...bug, evidence_files: files, related_bugs: relations };
 }
 
+/** Teto por página. As telas que precisam de todos os bugs do projeto pedem limit=2000; sem limit, o padrão continua 50. */
+export const MAX_BUGS_PER_PAGE = 2000;
+
 export async function findAll({ status, severity, module_id, project_id, search, page, limit, cycle_id }: any = {}) {
   const conds = ["1=1"]; const params: unknown[] = [];
   if (project_id) { params.push(project_id); conds.push(`b.project_id = $${params.length}`); }
@@ -89,7 +92,7 @@ export async function findAll({ status, severity, module_id, project_id, search,
   }
   const where    = conds.join(" AND ");
   const pageNum  = Math.max(1, parseInt(page) || 1);
-  const pageSize = Math.min(100, Math.max(1, parseInt(limit) || 50));
+  const pageSize = Math.min(MAX_BUGS_PER_PAGE, Math.max(1, parseInt(limit) || 50));
   const offset   = (pageNum - 1) * pageSize;
   const countRows = await query<{total: string}>(`SELECT COUNT(*) AS total FROM bugs b WHERE ${where}`, params);
   const total = parseInt(countRows[0]?.total || "0");

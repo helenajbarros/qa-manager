@@ -57,6 +57,9 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.12.4: a lista de Bugs mostrava só os 50 mais novos
+- A tela de Bugs (e Plano de teste, detalhe do bug e Ciclos) pedia a lista sem informar o limite, e o servidor devolvia só os 50 bugs mais recentes. Os mais antigos não apareciam, nem nos contadores (Abertos, Corrigidos…), embora existissem e fossem sincronizados com o ClickUp.
+- Agora essas telas pedem até 2000 bugs. Sem limite informado, o padrão do servidor continua em 50.
 ## v1.12.3: chat responde sobre ciclos de teste
 - "No último ciclo, qual a porcentagem de erros?" agora usa os resultados reais das execuções, e não uma busca nos títulos dos casos.
 - A resposta mostra o total, quantas passaram, falharam, foram bloqueadas ou não executadas, e a taxa de erro (falhou) sobre o total e sobre o que já foi executado.

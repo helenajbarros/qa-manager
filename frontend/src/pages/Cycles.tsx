@@ -196,7 +196,7 @@ function AddCasesModal({ cycleId, existingIds, projectId, onClose, onAdded }) {
 
 function ExecutionModal({ cycleId, execution, onClose, onSaved }) {
   const { user: currentUser } = useAuth();
-  const { data: bugs  } = useAsync(() => bugsApi.list());
+  const { data: bugs  } = useAsync(() => bugsApi.list({limit: 2000}));
   const { data: users } = useAsync(() => usersApi.mentions());
   const [form, setForm] = useState({
     status:         execution.status         || "not_executed",
