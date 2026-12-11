@@ -116,11 +116,11 @@ export async function requestPasswordReset(emailRaw: string): Promise<void> {
   const expires = new Date(now.getTime() + RESET_MINUTES * 60 * 1000);
   await execute("INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1,$2,$3)", [user.id, hashResetToken(token), expires.toISOString()]);
   const link = `${appUrl()}/reset-password?token=${token}`;
-  const text = `Olá, ${user.name}.\n\nRecebemos um pedido para redefinir a sua senha no QA Manager. Abra o link abaixo (vale por ${RESET_MINUTES} minutos e só pode ser usado uma vez):\n\n${link}\n\nSe não foi você, ignore este e-mail: a sua senha continua a mesma.`;
+  const text = `Olá, ${user.name}.\n\nRecebemos um pedido para redefinir a sua senha no QA Manager. Abra o link abaixo (vale por ${RESET_MINUTES} minutos e só pode ser usado uma vez):\n\n${link}\n\nSe este e-mail chegou na caixa de spam, clique em \"Não é spam\" para receber os próximos avisos na caixa de entrada.\n\nSe não foi você, ignore este e-mail: a sua senha continua a mesma.`;
   const html = wrapHtml(
     "Redefinir a sua senha",
     `<p>Olá, ${escHtml(user.name)}.</p><p>Recebemos um pedido para redefinir a sua senha no QA Manager. O link vale por ${RESET_MINUTES} minutos e só pode ser usado uma vez.</p><p><a href="${escHtml(link)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Escolher nova senha</a></p><p style="font-size:12px;color:#6b7280;word-break:break-all">Se o botão não abrir, copie este endereço: ${escHtml(link)}</p>`,
-    "Se não foi você, ignore este e-mail: a sua senha continua a mesma."
+    "Se este e-mail chegou na caixa de spam, clique em \"Não é spam\" para receber os próximos avisos na caixa de entrada. Se não foi você, ignore este e-mail: a sua senha continua a mesma."
   );
   await sendMail({ to: user.email, subject: "QA Manager: redefinir a sua senha", text, html });
 }

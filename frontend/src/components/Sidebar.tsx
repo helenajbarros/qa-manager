@@ -58,7 +58,7 @@ function MailPref() {
   }
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--text-muted)", marginBottom: 8, cursor: "pointer" }}
-      title="Quando você for atribuído a um bug ou mencionado, também recebe um e-mail (se o servidor estiver configurado para enviar).">
+      title="Quando você for atribuído a um bug ou mencionado, também recebe um e-mail. Se o primeiro cair no spam, abra-o e clique em Não é spam.">
       <input type="checkbox" checked={on} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
       Receber notificações por e-mail
     </label>
@@ -285,7 +285,7 @@ export default function Sidebar() {
             Sair
           </button>
           <div style={{ fontSize: 10, color: "var(--text-muted)", textAlign: "center", marginTop: 8, opacity: 0.5 }}>
-            v1.9.1
+            v1.9.3
           </div>
         </div>
       )}

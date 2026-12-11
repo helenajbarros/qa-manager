@@ -24,8 +24,8 @@ export async function emailCopy(user_id: number, message: string, link?: string,
     const base = appUrl();
     const url = link ? (/^https?:\/\//i.test(link) ? link : base ? `${base}${link.startsWith("/") ? "" : "/"}${link}` : "") : "";
     const subject = `QA Manager: ${SUBJECT_BY_TYPE[type] || String(message).slice(0, 80)}`;
-    const text = `${message}${url ? `\n\nAbrir: ${url}` : ""}\n\nPara parar de receber estes e-mails, desative "Receber notificações por e-mail" no menu lateral do QA Manager.`;
-    const html = wrapHtml("QA Manager", `<p>${escHtml(message)}</p>${url ? `<p><a href="${escHtml(url)}">Abrir no QA Manager</a></p>` : ""}`, 'Para parar de receber estes e-mails, desative "Receber notificações por e-mail" no menu lateral do QA Manager.');
+    const text = `${message}${url ? `\n\nAbrir: ${url}` : ""}\n\nSe este e-mail chegou na caixa de spam, clique em \"Não é spam\" para receber os próximos avisos na caixa de entrada.\n\nPara parar de receber estes e-mails, desative "Receber notificações por e-mail" no menu lateral do QA Manager.`;
+    const html = wrapHtml("QA Manager", `<p>${escHtml(message)}</p>${url ? `<p><a href="${escHtml(url)}">Abrir no QA Manager</a></p>` : ""}`, 'Se este e-mail chegou na caixa de spam, clique em "Não é spam" para receber os próximos avisos na caixa de entrada. Para parar de receber estes e-mails, desative "Receber notificações por e-mail" no menu lateral do QA Manager.');
     return await sendMail({ to: u.email, subject, text, html });
   } catch {
     return false;

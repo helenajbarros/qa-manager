@@ -31,6 +31,11 @@ export default function ForgotPassword() {
         )}
         {sent ? (
           <div style={{ background: "var(--success-bg, #ECFDF5)", color: "var(--success, #047857)", border: "1px solid #A7F3D0", borderRadius: 6, padding: "10px 12px", fontSize: 13, marginBottom: 16 }}>{sent}</div>
+        ) : null}
+        {sent ? (
+          <div style={{ background: "#FFFBEB", color: "#92400E", border: "1px solid #FDE68A", borderRadius: 6, padding: "10px 12px", fontSize: 13, marginBottom: 16 }}>
+            <strong>Não chegou?</strong> Olhe a caixa de <strong>spam</strong>. Se o e-mail estiver lá, abra-o e clique em <strong>"Não é spam"</strong>. Assim os próximos avisos do QA Manager chegam na caixa de entrada.
+          </div>
         ) : (
           <form onSubmit={handleSubmit}>
             <div className="form-group">

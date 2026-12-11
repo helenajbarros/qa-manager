@@ -16,7 +16,7 @@ export async function create(bugId: number | string, userId: number, text: strin
       if (u.id === userId) continue;
       if (text.toLowerCase().includes(`@${u.name.toLowerCase()}`)) {
         await notif.create({ user_id: u.id, type: "mention",
-          message: `Voce foi mencionado em um comentario no bug #${bugId}`, link: `/bugs/${bugId}` });
+          message: `Você foi mencionado em um comentário no bug #${bugId}`, link: `/bugs/${bugId}` });
       }
     }
   } catch(e) { console.error("[NOTIF] erro ao notificar mencao:", (e as Error).message); }

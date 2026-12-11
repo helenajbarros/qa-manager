@@ -57,6 +57,14 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.9.3: aviso sobre spam
+- Tela "Esqueci minha senha": depois de enviar, aparece o aviso "Não chegou? Olhe a caixa de spam e clique em Não é spam".
+- Os e-mails de redefinição de senha e de notificação trazem a mesma orientação no rodapé.
+- A dica também está no balãozinho de "Receber notificações por e-mail" (menu lateral).
+
+## v1.9.2: acentos no aviso de menção
+- A notificação "Você foi mencionado em um comentário" saía sem acento ("Voce ... comentario"). Corrigido; vale para o sino e para o e-mail.
+
 ## v1.9.1: "Esqueci minha senha" não trava mais em "Enviando..."
 - O pedido responde na hora e o e-mail sai em segundo plano. Antes a tela esperava o servidor de e-mail e podia ficar presa.
 - O envio tem limite de tempo (10 s para conectar, 20 s de silêncio). Falhas aparecem no log do servidor com o prefixo `[mail]`, sem senha nem conteúdo.
