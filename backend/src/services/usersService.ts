@@ -34,19 +34,35 @@ export function verifyToken(token: string): unknown {
   try { return jwt.verify(token, JWT_SECRET); } catch { return null; }
 }
 
+const COLS_BASE = "id,name,email,role,active,default_project_id,created_by_id,created_at";
+const truthyFlag = (v: unknown) => v === true || v === 1 || v === "1" || v === "t" || v === "true";
+/** acrescenta can_autopilot (admin sempre; os demais só se o admin liberou) */
+function withAccess(u: any) {
+  if (!u) return u;
+  return { ...u, can_autopilot: u.role === "admin" || truthyFlag(u.autopilot_access) };
+}
+/** Tenta com as colunas mais novas e vai recuando: assim o login nunca quebra se uma migração ainda não rodou. */
+async function selectUsers(where: string, params: any[], order = ""): Promise<any[]> {
+  const sets = [
+    `${COLS_BASE},notify_email,autopilot_access`,
+    `${COLS_BASE},notify_email`,
+    COLS_BASE,
+  ];
+  let lastErr: unknown;
+  for (const cols of sets) {
+    try { return (await query(`SELECT ${cols} FROM users ${where} ${order}`, params)) as any[]; }
+    catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
 export async function findAll() {
-  return query("SELECT id,name,email,role,active,default_project_id,created_by_id,created_at FROM users ORDER BY name");
+  return (await selectUsers("", [], "ORDER BY name")).map(withAccess);
 }
 
 export async function findById(id: number | string) {
-  try {
-    const rows = await query("SELECT id,name,email,role,active,default_project_id,created_by_id,created_at,notify_email FROM users WHERE id=$1", [id]);
-    return rows[0];
-  } catch {
-    // coluna nova ainda não existe (migração não rodou): o login e o resto continuam funcionando sem ela
-    const rows = await query("SELECT id,name,email,role,active,default_project_id,created_by_id,created_at FROM users WHERE id=$1", [id]);
-    return rows[0];
-  }
+  const rows = await selectUsers("WHERE id=$1", [id]);
+  return withAccess(rows[0]);
 }
 
 export async function findByEmail(email: string) {
@@ -64,7 +80,7 @@ export async function login(email: string, password: string) {
 }
 
 export async function findByCreator(creatorId: number) {
-  return query("SELECT id,name,email,role,active,default_project_id,created_by_id,created_at FROM users WHERE id=$1 OR created_by_id=$1 ORDER BY name", [creatorId]);
+  return (await selectUsers("WHERE id=$1 OR created_by_id=$1", [creatorId], "ORDER BY name")).map(withAccess);
 }
 
 export async function create({ name, email, password, role, default_project_id, created_by_id }: {

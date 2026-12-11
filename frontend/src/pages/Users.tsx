@@ -359,6 +359,13 @@ export default function Users() {
   const [saving, setSaving] = useState(false);
   const [err,    setErr]    = useState<string | null>(null);
 
+  async function toggleAutopilot(u: any, enabled: boolean) {
+    const before = users;
+    setUsers((list: any[]) => list.map(x => x.id === u.id ? { ...x, can_autopilot: enabled, autopilot_access: enabled } : x));
+    try { await usersApi.setAutopilotAccess(u.id, enabled); }
+    catch (e) { setUsers(before); setErr((e as Error).message); }
+  }
+
   if (projectsLoading || l1) return <Loading />;
   if (e1) return <ErrorMsg msg={e1} />;
 
@@ -445,7 +452,7 @@ export default function Users() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Projetos</th><th>Criado em</th><th></th></tr>
+                <tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Projetos</th>{isAdmin && <th title="Quem pode ver e usar o menu Autopilot">Autopilot</th>}<th>Criado em</th><th></th></tr>
               </thead>
               <tbody>
                 {pagedUsers.map(u => (
@@ -508,6 +515,19 @@ export default function Users() {
                         );
                       })()}
                     </td>
+                    {isAdmin && (
+                      <td>
+                        {u.role === "admin" ? (
+                          <span style={{ fontSize:11, color:"var(--text-muted)" }}>sempre</span>
+                        ) : (
+                          <label style={{ display:"inline-flex", alignItems:"center", gap:4, cursor:"pointer", fontSize:12 }}>
+                            <input type="checkbox" checked={!!u.can_autopilot}
+                              onChange={e => toggleAutopilot(u, e.target.checked)} />
+                            {u.can_autopilot ? "liberado" : "—"}
+                          </label>
+                        )}
+                      </td>
+                    )}
                     <td style={{ color:"var(--text-muted)" }}>
                       {new Date(u.created_at).toLocaleDateString("pt-BR")}
                     </td>

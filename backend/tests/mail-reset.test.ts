@@ -172,7 +172,7 @@ describe("compatibilidade", () => {
     const { findById } = await import("../src/services/usersService");
     mockQuery.mockRejectedValueOnce(new Error("no such column: notify_email"));
     mockQuery.mockResolvedValueOnce([{ id: 1, name: "H" }]);
-    expect(await findById(1)).toEqual({ id: 1, name: "H" });
+    expect(await findById(1)).toEqual({ id: 1, name: "H", can_autopilot: false });
     expect(mockQuery).toHaveBeenCalledTimes(2);
   });
 });

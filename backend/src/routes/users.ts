@@ -10,6 +10,7 @@ router.get("/me",            authenticate, c.me);
 router.put("/me/notifications", authenticate, c.setMyNotifications);
 router.get("/mail-status",   authenticate, requireAdmin, c.mailStatus);
 router.post("/mail-test",    authenticate, requireAdmin, c.mailTest);
+router.put("/:id/autopilot-access", authenticate, requireAdmin, c.setAutopilotAccess);
 router.get("/mentions",      authenticate, c.mentions);
 router.get("/",              authenticate, requireAdminOrManager, c.index);
 router.post("/",             authenticate, requireAdminOrManager, c.store);

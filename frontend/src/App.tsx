@@ -18,6 +18,7 @@ import ShareBug   from "./pages/ShareBug.js";
 import Users      from "./pages/Users.js";
 import Projects   from "./pages/Projects.js";
 import Backup     from "./pages/Backup.js";
+import AutopilotPage from "./pages/Autopilot.js";
 
 interface GuardProps {
   children: ReactNode;
@@ -134,6 +135,7 @@ export default function App() {
             <Route path="/projects"     element={<Guard managerOk><Projects /></Guard>} />
             <Route path="/users"        element={<Guard managerOk><Users /></Guard>} />
             <Route path="/backup"       element={<Guard adminOnly><Backup /></Guard>} />
+            <Route path="/autopilot"    element={<Guard><AutopilotPage /></Guard>} />
             <Route path="/share/:token" element={<ShareBug />} />
             <Route path="*"             element={<Navigate to="/" replace />} />
           </Routes>

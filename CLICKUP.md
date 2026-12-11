@@ -57,6 +57,13 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.10.0: acesso ao Autopilot controlado pelo admin
+- Novo menu **Automação → Autopilot**, que só aparece para o admin e para quem o admin liberar. Abre o Autopilot numa janela própria (o login dele ainda é separado).
+- Em **Usuários**, coluna **Autopilot** (só admin vê): caixa "liberado" por pessoa. Todos começam sem acesso; admin tem sempre.
+- O admin configura o endereço do Autopilot na própria tela do Autopilot (aceita só http e https).
+- O servidor confere o acesso no banco a cada chamada, e não pelo papel que vem no token.
+- Quem teve o acesso mudado precisa entrar de novo (ou recarregar a página) para o menu aparecer ou sumir.
+
 ## v1.9.3: aviso sobre spam
 - Tela "Esqueci minha senha": depois de enviar, aparece o aviso "Não chegou? Olhe a caixa de spam e clique em Não é spam".
 - Os e-mails de redefinição de senha e de notificação trazem a mesma orientação no rodapé.

@@ -250,6 +250,15 @@ export default function Sidebar() {
           )
         )}
 
+        {user?.can_autopilot && (
+          <>
+            <div className="nav-section">Automação</div>
+            <NavLink to="/autopilot" className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
+              <span className="nav-icon">🤖</span>Autopilot
+            </NavLink>
+          </>
+        )}
+
         {canManage && (
           <>
             <div className="nav-section">Administração</div>
@@ -285,7 +294,7 @@ export default function Sidebar() {
             Sair
           </button>
           <div style={{ fontSize: 10, color: "var(--text-muted)", textAlign: "center", marginTop: 8, opacity: 0.5 }}>
-            v1.9.3
+            v1.10.0
           </div>
         </div>
       )}

@@ -1,3 +1,4 @@
+import * as autopilotSvc from "../services/autopilotAccessService";
 import { query, execute } from "../database/connection";
 import type { Response, NextFunction } from "express";
 import type { AuthRequest } from "../types/index";
@@ -162,6 +163,16 @@ export const resetPassword = async (req: AuthRequest, res: Response, next: NextF
     if (result === "invalid") { res.status(400).json({ success: false, error: "Este link não vale mais (já foi usado ou venceu). Peça um novo em \"Esqueci minha senha\"." }); return; }
     if (result === "weak")    { res.status(400).json({ success: false, error: "A senha precisa ter pelo menos 8 caracteres." }); return; }
     res.json({ success: true, message: "Senha alterada. Entre com a nova senha." });
+  } catch (e) { next(e); }
+};
+
+export const setAutopilotAccess = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const u = await svc.findById(req.params.id) as any;
+    if (!u) { r.notFound(res, "Usuário"); return; }
+    const enabled = req.body?.enabled === true;
+    await autopilotSvc.setAccess(u.id, enabled);
+    r.ok(res, await svc.findById(u.id));
   } catch (e) { next(e); }
 };
 

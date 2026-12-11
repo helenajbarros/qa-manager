@@ -32,6 +32,12 @@ export const usersApi = {
   create:   (d: Partial<User>) => api.post<User>("/users", d),
   update:   (id: number, d: Partial<User>) => api.put<User>(`/users/${id}`, d),
   delete:   (id: number)   => api.delete<void>(`/users/${id}`),
+  setAutopilotAccess: (id: number, enabled: boolean) => api.put<User>(`/users/${id}/autopilot-access`, { enabled }),
+};
+
+export const autopilotApi = {
+  config:    () => api.get<{ url: string }>("/autopilot/config"),
+  setConfig: (url: string) => api.put<{ url: string }>("/autopilot/config", { url }),
 };
 
 export const projectsApi = {
