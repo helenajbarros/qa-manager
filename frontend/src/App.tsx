@@ -5,6 +5,8 @@ import { useProject } from "./context/ProjectContext.js";
 import Sidebar    from "./components/Sidebar.js";
 import ErrorBoundary from "./components/ErrorBoundary.js";
 import Login      from "./pages/Login.js";
+import ForgotPassword from "./pages/ForgotPassword.js";
+import ResetPassword from "./pages/ResetPassword.js";
 import Dashboard  from "./pages/Dashboard.js";
 import Modules    from "./pages/Modules.js";
 import TestCases  from "./pages/TestCases.js";
@@ -107,6 +109,8 @@ export default function App() {
       <ErrorBoundary>
         <Routes>
           <Route path="/share/:token" element={<ShareBug />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="*" element={<Login />} />
         </Routes>
       </ErrorBoundary>

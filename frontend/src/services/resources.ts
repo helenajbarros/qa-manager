@@ -19,6 +19,11 @@ export const authApi = {
   login: (email: string, password: string) =>
     api.post<LoginResponse>("/users/login", { email, password }),
   me: () => api.get<User>("/users/me"),
+  forgotPassword: (email: string) => api.post<{ message?: string }>("/users/forgot-password", { email }),
+  resetPassword: (token: string, password: string) => api.post<{ message?: string }>("/users/reset-password", { token, password }),
+  setNotifyEmail: (email: boolean) => api.put<{ notify_email: boolean }>("/users/me/notifications", { email }),
+  mailStatus: () => api.get<{ enabled: boolean; resetEnabled: boolean; from: string | null }>("/users/mail-status"),
+  mailTest: () => api.post<{ sentTo: string }>("/users/mail-test", {}),
 };
 
 export const usersApi = {

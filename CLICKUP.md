@@ -57,6 +57,13 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.9.0: "Esqueci minha senha" e notificações por e-mail
+- **Esqueci minha senha** na tela de login: link por e-mail (vale 30 min, uso único; só o hash fica no banco; resposta igual exista o e-mail ou não).
+- **Notificações por e-mail**: bug atribuído e menção chegam também por e-mail. Cada pessoa liga/desliga em "Receber notificações por e-mail" (menu lateral).
+- Faixa **E-mail** em Usuários (só admin): mostra se está ligado e envia e-mail de teste.
+- Tudo é opcional: sem `SMTP_HOST` e `SMTP_FROM` nada muda. Guia: `EMAIL.md`.
+- Novo no banco: tabela `password_resets` e coluna `users.notify_email` (criadas sozinhas ao iniciar).
+
 ## v1.8.25: módulo pela tag do título
 - O módulo é achado pela tag `[Assim]` do título, ignorando acento e singular/plural: [Edital] → Editais, [Usuario] → Usuários. Procura só nos módulos do projeto do bug.
 - [E-mail] / [Email] → módulo Notificações (criado se faltar no projeto).

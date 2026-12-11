@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 import { useAuth }    from "../context/AuthContext.js";
 import { useProject } from "../context/ProjectContext.js";
-import { notificationsApi } from "../services/resources.js";
+import { notificationsApi, authApi } from "../services/resources.js";
 import type { Notification } from "../types/index.js";
 import type { UserRole } from "../types/index.js";
 
@@ -42,6 +42,27 @@ const ROLE_COLOR: Record<UserRole, string> = {
 interface NotifResponse {
   items?: Notification[];
   unread?: number;
+}
+
+function MailPref() {
+  const { user } = useAuth();
+  const initial = user ? !(user.notify_email === false || user.notify_email === 0) : true;
+  const [on, setOn] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  if (!user) return null;
+  async function toggle(v: boolean) {
+    setBusy(true);
+    const before = on;
+    setOn(v);
+    try { await authApi.setNotifyEmail(v); } catch { setOn(before); } finally { setBusy(false); }
+  }
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--text-muted)", marginBottom: 8, cursor: "pointer" }}
+      title="Quando você for atribuído a um bug ou mencionado, também recebe um e-mail (se o servidor estiver configurado para enviar).">
+      <input type="checkbox" checked={on} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
+      Receber notificações por e-mail
+    </label>
+  );
 }
 
 function NotificationBell() {
@@ -256,6 +277,7 @@ export default function Sidebar() {
           <div style={{ fontSize: 11, color: ROLE_COLOR[user.role] ?? "#6B7280", marginBottom: 8 }}>
             {ROLE_LABEL[user.role] ?? user.role}
           </div>
+          <MailPref />
           <button
             onClick={logout}
             style={{ width: "100%", padding: "5px", fontSize: 12, border: "1px solid var(--border)", borderRadius: 6, background: "none", cursor: "pointer", color: "var(--text-muted)" }}
@@ -263,7 +285,7 @@ export default function Sidebar() {
             Sair
           </button>
           <div style={{ fontSize: 10, color: "var(--text-muted)", textAlign: "center", marginTop: 8, opacity: 0.5 }}>
-            v1.8.25
+            v1.9.0
           </div>
         </div>
       )}

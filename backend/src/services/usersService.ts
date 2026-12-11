@@ -1,7 +1,8 @@
-import { query, execute } from "../database/connection";
+import { query, execute, USE_PG } from "../database/connection";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
 import jwt    from "jsonwebtoken";
+import { sendMail, resetConfigured, appUrl, escHtml, wrapHtml } from "./mailService";
 
 const SALT_ROUNDS = 10;
 const JWT_SECRET  = process.env.JWT_SECRET || "qa_secret_fallback_change_in_production";
@@ -38,8 +39,14 @@ export async function findAll() {
 }
 
 export async function findById(id: number | string) {
-  const rows = await query("SELECT id,name,email,role,active,default_project_id,created_by_id,created_at FROM users WHERE id=$1", [id]);
-  return rows[0];
+  try {
+    const rows = await query("SELECT id,name,email,role,active,default_project_id,created_by_id,created_at,notify_email FROM users WHERE id=$1", [id]);
+    return rows[0];
+  } catch {
+    // coluna nova ainda não existe (migração não rodou): o login e o resto continuam funcionando sem ela
+    const rows = await query("SELECT id,name,email,role,active,default_project_id,created_by_id,created_at FROM users WHERE id=$1", [id]);
+    return rows[0];
+  }
 }
 
 export async function findByEmail(email: string) {
@@ -87,4 +94,53 @@ export async function remove(id: number | string) {
 
 export async function findAllForMentions() {
   return query("SELECT id, name FROM users ORDER BY name");
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Recuperação de senha por e-mail. O código vai só por e-mail; no banco fica apenas o hash dele.
+// ---------------------------------------------------------------------------------------------
+export const RESET_MINUTES = 30;
+const hashResetToken = (t: string) => crypto.createHash("sha256").update(String(t)).digest("hex");
+
+/** Pede o link. Não revela se o e-mail existe (quem chama responde sempre igual). */
+export async function requestPasswordReset(emailRaw: string): Promise<void> {
+  const email = String(emailRaw || "").trim().toLowerCase();
+  if (!email) return;
+  const user = (await findByEmail(email)) as any;
+  if (!user || !user.active) return;
+  const now = new Date();
+  // um pedido novo cancela os anteriores
+  await execute("UPDATE password_resets SET used_at=$1 WHERE user_id=$2 AND used_at IS NULL", [now.toISOString(), user.id]);
+  const token = crypto.randomBytes(32).toString("hex");
+  const expires = new Date(now.getTime() + RESET_MINUTES * 60 * 1000);
+  await execute("INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1,$2,$3)", [user.id, hashResetToken(token), expires.toISOString()]);
+  const link = `${appUrl()}/reset-password?token=${token}`;
+  const text = `Olá, ${user.name}.\n\nRecebemos um pedido para redefinir a sua senha no QA Manager. Abra o link abaixo (vale por ${RESET_MINUTES} minutos e só pode ser usado uma vez):\n\n${link}\n\nSe não foi você, ignore este e-mail: a sua senha continua a mesma.`;
+  const html = wrapHtml(
+    "Redefinir a sua senha",
+    `<p>Olá, ${escHtml(user.name)}.</p><p>Recebemos um pedido para redefinir a sua senha no QA Manager. O link vale por ${RESET_MINUTES} minutos e só pode ser usado uma vez.</p><p><a href="${escHtml(link)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Escolher nova senha</a></p><p style="font-size:12px;color:#6b7280;word-break:break-all">Se o botão não abrir, copie este endereço: ${escHtml(link)}</p>`,
+    "Se não foi você, ignore este e-mail: a sua senha continua a mesma."
+  );
+  await sendMail({ to: user.email, subject: "QA Manager: redefinir a sua senha", text, html });
+}
+
+export function resetAvailable(): boolean { return resetConfigured(); }
+
+/** Troca a senha com o código recebido. "invalid" = código errado, usado ou vencido; "weak" = senha curta. */
+export async function resetPassword(token: string, newPassword: string): Promise<"ok" | "invalid" | "weak"> {
+  if (!token || typeof token !== "string") return "invalid";
+  const rows = (await query("SELECT * FROM password_resets WHERE token_hash=$1", [hashResetToken(token)])) as any[];
+  const row = rows[0];
+  if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) return "invalid";
+  if (typeof newPassword !== "string" || newPassword.length < 8) return "weak";
+  const hashed = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  await execute("UPDATE users SET password=$1 WHERE id=$2", [hashed, row.user_id]);
+  await execute("UPDATE password_resets SET used_at=$1 WHERE user_id=$2 AND used_at IS NULL", [new Date().toISOString(), row.user_id]);
+  return "ok";
+}
+
+export async function setNotifyEmail(userId: number, on: boolean): Promise<void> {
+  // PostgreSQL usa BOOLEAN; SQLite usa 0/1
+  await execute("UPDATE users SET notify_email=$1 WHERE id=$2", [USE_PG ? on : on ? 1 : 0, userId]);
 }

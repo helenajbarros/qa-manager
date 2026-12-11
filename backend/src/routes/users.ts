@@ -4,7 +4,12 @@ import { authenticate, requireAdmin, requireAdminOrManager } from "../middleware
 
 const router = Router();
 router.post("/login",        c.login);
+router.post("/forgot-password", c.forgotPassword);
+router.post("/reset-password",  c.resetPassword);
 router.get("/me",            authenticate, c.me);
+router.put("/me/notifications", authenticate, c.setMyNotifications);
+router.get("/mail-status",   authenticate, requireAdmin, c.mailStatus);
+router.post("/mail-test",    authenticate, requireAdmin, c.mailTest);
 router.get("/mentions",      authenticate, c.mentions);
 router.get("/",              authenticate, requireAdminOrManager, c.index);
 router.post("/",             authenticate, requireAdminOrManager, c.store);

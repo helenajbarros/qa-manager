@@ -15,6 +15,8 @@ export interface User {
   default_project_id?: number | null;
   created_by_id?: number | null;
   created_at?: string;
+  /** recebe cópia das notificações por e-mail (1/true = sim) */
+  notify_email?: boolean | number | null;
 }
 
 export interface Project {

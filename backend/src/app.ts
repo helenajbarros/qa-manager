@@ -61,6 +61,8 @@ mountSwagger(app);
 // Rotas que ainda são JS puro (não migradas para TS)
 app.use("/api/users",                userProjectsRouter);
 app.use("/api/users/login",          loginLimiter);
+app.use("/api/users/forgot-password", loginLimiter);
+app.use("/api/users/reset-password",  loginLimiter);
 app.use("/api/users",                usersRouter);
 app.use("/api/projects",             projectsRouter);
 app.use("/api/projects/:projectId/environments", authenticate, environmentsRouter);

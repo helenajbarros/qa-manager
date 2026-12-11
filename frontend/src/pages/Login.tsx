@@ -1,5 +1,5 @@
 import { useState, FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.js";
 
 export default function Login() {
@@ -67,6 +67,10 @@ export default function Login() {
             {loading ? "Entrando…" : "Entrar"}
           </button>
         </form>
+
+        <p style={{ fontSize: 13, textAlign: "center", marginTop: 14 }}>
+          <Link to="/forgot-password" style={{ color: "var(--accent)" }}>Esqueci minha senha</Link>
+        </p>
 
         <p style={{ fontSize: 11, color: "var(--text-light)", textAlign: "center", marginTop: 20 }}>
           No momento não é possível criar novas contas.

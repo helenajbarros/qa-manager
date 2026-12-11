@@ -1,6 +1,6 @@
 import { pageWindow } from "../utils/pagination";
 import { useState, useEffect, useCallback, useRef, ChangeEvent } from "react";
-import { usersApi, projectsApi } from "../services/resources.js";
+import { usersApi, projectsApi, authApi } from "../services/resources.js";
 import { useProject } from "../context/ProjectContext.js";
 import { useAuth } from "../context/AuthContext.js";
 import { Loading, ErrorMsg, Empty, Modal, ConfirmModal, Field, Select } from "../components/UI.js";
@@ -267,6 +267,32 @@ function ProjectAccessModal({ user, projects, onClose }) {
   );
 }
 
+/** Só para o admin: mostra se o envio de e-mail está ligado e deixa mandar um e-mail de teste para si. */
+function MailStatusBar() {
+  const [st, setSt] = useState<{ enabled: boolean; resetEnabled: boolean; from: string | null } | null>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { authApi.mailStatus().then(setSt).catch(() => setSt(null)); }, []);
+  if (!st) return null;
+  async function test() {
+    setBusy(true); setMsg("");
+    try { const r = await authApi.mailTest(); setMsg(`E-mail de teste enviado para ${r.sentTo}.`); }
+    catch (e) { setMsg((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: 13, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+      <strong>E-mail</strong>
+      {st.enabled
+        ? <span style={{ color: "var(--success, #047857)" }}>ligado (remetente: {st.from})</span>
+        : <span style={{ color: "var(--text-muted)" }}>desligado: notificações e "Esqueci minha senha" por e-mail não funcionam (veja EMAIL.md)</span>}
+      {st.enabled && !st.resetEnabled && <span style={{ color: "var(--danger)" }}>falta APP_PUBLIC_URL: sem ela o "Esqueci minha senha" não funciona</span>}
+      {st.enabled && <button className="btn btn-sm" onClick={test} disabled={busy}>{busy ? "Enviando…" : "Enviar e-mail de teste para mim"}</button>}
+      {msg && <span style={{ color: "var(--text-muted)" }}>{msg}</span>}
+    </div>
+  );
+}
+
 export default function Users() {
   const { user: me, isAdmin } = useAuth();
   const { projects: contextProjects, currentProject, loading: projectsLoading } = useProject();
@@ -393,6 +419,7 @@ export default function Users() {
 
   return (
     <div className="page">
+      {isAdmin && <MailStatusBar />}
       <div className="page-header">
         <h1>Usuários & Permissões</h1>
         <button data-testid="btn-novo-usuario" className="btn btn-primary" onClick={() => setModal({ mode:"create" })}>

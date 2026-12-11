@@ -13,6 +13,7 @@ import { addNotificationsTable }  from "./database/migrations_notifications";
 import { addBugsV150Fields }       from "./database/migrations_bugs_v150";
 import { addEnvironmentsTable }    from "./database/migrations_environments";
 import { addSettingsTable }       from "./database/migrations_settings";
+import { addPasswordResetAndMailPrefs } from "./database/migrations_password_reset";
 import { runSeed }                from "./database/seed";
 import app from "./app";
 
@@ -33,6 +34,7 @@ async function start(): Promise<void> {
   await addBugsV150Fields();
   await addEnvironmentsTable();
   await addSettingsTable();
+  await addPasswordResetAndMailPrefs();
   await runSeed();
   app.listen(PORT, () => {
     console.log(`\n🚀 QA System rodando na porta ${PORT}`);

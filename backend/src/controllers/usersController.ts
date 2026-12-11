@@ -3,6 +3,7 @@ import type { Response, NextFunction } from "express";
 import type { AuthRequest } from "../types/index";
 import * as svc from "../services/usersService";
 import * as r   from "../utils/response";
+import { mailEnabled, resetConfigured, sendMail } from "../services/mailService";
 
 export const login = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -135,4 +136,52 @@ export const saveProjects = async (req: AuthRequest, res: Response, next: NextFu
     }
     r.ok(res, { saved: true });
   } catch(e){next(e);}
+};
+
+// ---- Recuperação de senha e e-mail ----------------------------------------------------------
+const GENERIC_FORGOT = "Se o e-mail estiver cadastrado, enviamos um link para redefinir a senha. Ele vale por 30 minutos.";
+
+export const forgotPassword = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const email = String(req.body?.email || "").trim();
+    if (!email) { r.badRequest(res, "Informe o e-mail"); return; }
+    if (!resetConfigured()) {
+      res.status(503).json({ success: false, error: "A recuperação de senha por e-mail ainda não está ligada neste servidor. Peça ao administrador para redefinir a sua senha." });
+      return;
+    }
+    await svc.requestPasswordReset(email);
+    // resposta igual exista o e-mail ou não: não revela quem tem conta
+    res.json({ success: true, message: GENERIC_FORGOT });
+  } catch (e) { next(e); }
+};
+
+export const resetPassword = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const result = await svc.resetPassword(String(req.body?.token || ""), String(req.body?.password || ""));
+    if (result === "invalid") { res.status(400).json({ success: false, error: "Este link não vale mais (já foi usado ou venceu). Peça um novo em \"Esqueci minha senha\"." }); return; }
+    if (result === "weak")    { res.status(400).json({ success: false, error: "A senha precisa ter pelo menos 8 caracteres." }); return; }
+    res.json({ success: true, message: "Senha alterada. Entre com a nova senha." });
+  } catch (e) { next(e); }
+};
+
+export const mailStatus = async (_req: AuthRequest, res: Response): Promise<void> => {
+  r.ok(res, { enabled: mailEnabled(), resetEnabled: resetConfigured(), from: mailEnabled() ? String(process.env.SMTP_FROM || "") : null });
+};
+
+export const mailTest = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    if (!mailEnabled()) { res.status(400).json({ success: false, error: "O envio de e-mail não está configurado (veja EMAIL.md)." }); return; }
+    const me: any = await svc.findById(req.user!.id);
+    const ok = await sendMail({ to: me.email, subject: "QA Manager: teste de e-mail", text: "Se você recebeu este e-mail, o envio do QA Manager está funcionando." });
+    if (!ok) { res.status(502).json({ success: false, error: "Não consegui enviar. Confira as variáveis SMTP_* e veja o log do servidor." }); return; }
+    r.ok(res, { sentTo: me.email });
+  } catch (e) { next(e); }
+};
+
+export const setMyNotifications = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    if (typeof req.body?.email !== "boolean") { r.badRequest(res, "email deve ser true ou false"); return; }
+    await svc.setNotifyEmail(req.user!.id, req.body.email);
+    r.ok(res, { notify_email: req.body.email });
+  } catch (e) { next(e); }
 };
