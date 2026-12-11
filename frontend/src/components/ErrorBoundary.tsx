@@ -1,33 +1,22 @@
 import { Component, ReactNode } from "react";
 
-// Error boundary to catch runtime crashes and show a message instead of white screen
-export class ErrorBoundary extends Component<{children: ReactNode}, {hasError: boolean; error: string}> {
-  constructor(props: any) {
-    super(props);
-    this.state = { hasError: false, error: "" };
-  }
-  static getDerivedStateFromError(err: any) {
-    return { hasError: true, error: err?.message || String(err) };
-  }
+/** Se uma tela quebrar, mostra o aviso em vez de deixar a página inteira em branco. */
+export default class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error) { console.error("[tela quebrou]", error); }
   render() {
-    if (this.state.hasError) {
-      return (
-        <div style={{height:"100vh",display:"flex",flexDirection:"column",
-          alignItems:"center",justifyContent:"center",background:"#F8F9FB",
-          gap:16,fontFamily:"system-ui,sans-serif",padding:24,textAlign:"center"}}>
-          <div style={{fontSize:48}}>⚠️</div>
-          <h2 style={{fontSize:18,fontWeight:700,color:"#111"}}>Algo deu errado</h2>
-          <p style={{fontSize:13,color:"#6B7280",maxWidth:400}}>{this.state.error}</p>
-          <button onClick={()=>window.location.reload()}
-            style={{padding:"8px 20px",background:"#2563EB",color:"#fff",border:"none",
-              borderRadius:8,cursor:"pointer",fontSize:14}}>
-            Recarregar página
-          </button>
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="max-w-2xl mx-auto mt-16 p-6 rounded-2xl border border-red-800/60 bg-red-950/30 text-red-100">
+        <h2 className="text-lg font-semibold mb-2">Esta tela encontrou um erro</h2>
+        <p className="text-sm text-red-200 mb-3">O resto do sistema continua funcionando. Recarregue a página; se repetir, mande esta mensagem para quem mantém o QA Autopilot:</p>
+        <pre className="text-xs bg-black/40 rounded-lg p-3 overflow-auto mb-4 whitespace-pre-wrap">{String(this.state.error.message || this.state.error)}</pre>
+        <div className="flex gap-2">
+          <button className="bg-indigo-500 hover:bg-indigo-400 text-white px-4 py-2 rounded-lg text-sm" onClick={() => window.location.reload()}>Recarregar</button>
+          <button className="border border-slate-600 px-4 py-2 rounded-lg text-sm" onClick={() => { this.setState({ error: null }); window.location.assign("/"); }}>Ir para o início</button>
         </div>
-      );
-    }
-    return this.props.children;
+      </div>
+    );
   }
 }
-
-export default ErrorBoundary;

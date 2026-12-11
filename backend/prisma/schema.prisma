@@ -1,0 +1,401 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  QA_MANAGER
+  QA
+  DEVELOPER
+  PRODUCT_OWNER
+  CLIENT
+  READER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum Severity {
+  MINOR
+  MAJOR
+  CRITICAL
+  BLOCKER
+}
+
+enum BugStatus {
+  OPEN
+  IN_PROGRESS
+  IN_REVIEW
+  RESOLVED
+  REOPENED
+  CLOSED
+}
+
+enum TestCaseStatus {
+  DRAFT
+  READY
+  DEPRECATED
+}
+
+enum ExecutionStatus {
+  PASSED
+  FAILED
+  BLOCKED
+  SKIPPED
+  PENDING
+}
+
+enum TestCaseType {
+  FUNCTIONAL
+  API
+  PERFORMANCE
+  SECURITY
+  ACCESSIBILITY
+  VISUAL
+  SMOKE
+  SANITY
+  REGRESSION
+  EXPLORATORY
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(QA)
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  projects       ProjectMember[]
+  testCasesOwned TestCase[]      @relation("TestCaseOwner")
+  bugsReported   Bug[]           @relation("BugReporter")
+  bugsAssigned   Bug[]           @relation("BugAssignee")
+  auditLogs      AuditLog[]
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  repositoryUrl String?
+  baseUrl     String?  // URL alvo usada pelo Agente Executor para rodar os testes
+  authLoginUrl  String? // URL da tela de login (se vazio, usa baseUrl)
+  authUsername  String? // usuário/e-mail de teste — SÓ credenciais de homologação
+  authPassword  String? // senha de teste — armazenada em texto puro, mesmo padrão das Integrações
+  publicShareToken String? @unique // se preenchido, dashboard fica acessível via /public/:token
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members      ProjectMember[]
+  requirements Requirement[]
+  testPlans    TestPlan[]
+  testCases    TestCase[]
+  bugs         Bug[]
+  cycles       TestCycle[]
+  integrations Integration[]
+  exploratorySessions ExploratorySession[]
+  documents    ProjectDocument[]
+  testData     TestData[]
+  autopilotRuns AutopilotRun[]
+  autopilotSchedule AutopilotSchedule?
+  apiSpec           ApiSpec?
+}
+
+model ProjectMember {
+  id        String   @id @default(uuid())
+  projectId String
+  userId    String
+  role      Role
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model Requirement {
+  id          String   @id @default(uuid())
+  projectId   String
+  title       String
+  description String
+  acceptanceCriteria String?
+  source      String?  // ex: "upload:pdf", "url", "manual"
+  createdAt   DateTime @default(now())
+
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  testCases   TestCase[]
+}
+
+model TestPlan {
+  id          String   @id @default(uuid())
+  projectId   String
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  testCases TestCase[]
+}
+
+model TestCase {
+  id            String         @id @default(uuid())
+  projectId     String
+  testPlanId    String?
+  requirementId String?
+  ownerId       String?
+  title         String
+  module        String?        // ex: "Login", "Cadastro", "Checkout" — usado pra agrupar bugs
+  startPath     String?        // caminho direto dessa tela, ex: "/cadastro" — some ao baseUrl na automação
+  type          TestCaseType   @default(FUNCTIONAL)
+  priority      Priority       @default(MEDIUM)
+  status        TestCaseStatus @default(DRAFT)
+  preconditions String?
+  steps         Json           // [{ action, expected }]
+  gherkin       String?
+  isAutomated   Boolean        @default(false)
+  automationScript String?
+  baselineScreenshotUrl String? // usado pelo Agente Visual como referência de comparação
+  tags          String[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  testPlan    TestPlan?    @relation(fields: [testPlanId], references: [id])
+  requirement Requirement? @relation(fields: [requirementId], references: [id])
+  owner       User?        @relation("TestCaseOwner", fields: [ownerId], references: [id])
+  executions  Execution[]
+  bugs        Bug[]
+}
+
+model TestCycle {
+  id        String   @id @default(uuid())
+  projectId String
+  name      String
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime @default(now())
+
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  executions Execution[]
+}
+
+model Execution {
+  id          String          @id @default(uuid())
+  testCaseId  String
+  cycleId     String?
+  status      ExecutionStatus @default(PENDING)
+  executedBy  String?
+  durationMs  Int?
+  evidenceUrl String?
+  loginScreenshotUrl String? // print tirado logo após a tentativa de login automático
+  stepScreenshots    Json?   // [{ label, url }] — um print por passo do script
+  videoUrl    String? // gravado só quando o teste falha (economiza espaço)
+  visualDiffUrl     String? // imagem de destaque gerada pelo Agente Visual
+  visualDiffPercent Float?  // % de pixels diferentes em relação ao baseline
+  notes       String?
+  executedAt  DateTime        @default(now())
+
+  testCase TestCase   @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+  cycle    TestCycle? @relation(fields: [cycleId], references: [id])
+  bugs     Bug[]
+}
+
+model Bug {
+  id              String    @id @default(uuid())
+  projectId       String
+  testCaseId      String?
+  executionId     String?
+  title           String
+  description     String
+  stepsToReproduce String?
+  expectedResult  String?
+  actualResult    String?
+  environment     String?
+  priority        Priority  @default(MEDIUM)
+  severity        Severity  @default(MINOR)
+  status          BugStatus @default(OPEN)
+  suggestedFix    String?
+  probableCause   String?  // preenchido pelo Agente Investigador
+  investigationData Json?  // logs de console/rede capturados no momento da falha
+  externalIssueUrl String? // preenchido quando sincronizado com GitHub/Jira
+  evidenceUrls    String[]
+  reporterId      String?
+  assigneeId      String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  testCase  TestCase?  @relation(fields: [testCaseId], references: [id])
+  execution Execution? @relation(fields: [executionId], references: [id])
+  reporter  User?      @relation("BugReporter", fields: [reporterId], references: [id])
+  assignee  User?      @relation("BugAssignee", fields: [assigneeId], references: [id])
+}
+
+model Integration {
+  id        String   @id @default(uuid())
+  projectId String
+  provider  String   // github, jira, slack, etc.
+  config    Json
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
+
+enum ExploratoryStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model ExploratorySession {
+  id                String            @id @default(uuid())
+  projectId         String
+  startUrl          String
+  maxPages          Int               @default(8)
+  interactWithForms Boolean           @default(false)
+  status            ExploratoryStatus @default(RUNNING)
+  pagesVisited      Int               @default(0)
+  totalErrors       Int               @default(0)
+  errorMessage      String?           // preenchido quando status = FAILED
+  authMessage       String?           // resultado da tentativa de login automático, se configurado
+  createdAt         DateTime          @default(now())
+  finishedAt        DateTime?
+
+  project Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  pages   ExploratoryPage[]
+}
+
+model ExploratoryPage {
+  id              String   @id @default(uuid())
+  sessionId       String
+  url             String
+  title           String?
+  screenshotUrl   String?
+  consoleErrors   Json?
+  httpErrors      Json?
+  formsFound      Int      @default(0)
+  linksFound      Int      @default(0)
+  formInteractions Json?   // preenchido quando interactWithForms está ativo (array de resultados)
+  createdAt       DateTime @default(now())
+
+  session ExploratorySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+enum DocumentType {
+  TEST_PLAN
+  RELEASE_NOTES
+  TECHNICAL
+  USER_MANUAL
+  API_DOC
+  WIKI
+}
+
+model ProjectDocument {
+  id              String       @id @default(uuid())
+  projectId       String
+  type            DocumentType
+  title           String
+  contentMarkdown String
+  createdAt       DateTime     @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// Massa de dados por projeto: perfis de acesso, regras de campos e conjuntos.
+// kind: "credential" | "field" | "dataset"
+// data: credential → { username, passwordEnc, environment?, role? }
+//       field      → { type, valid: string[], invalid: string[], examples: string[], constraints, messages }
+//       dataset    → { columns: string[], rows: string[][] }
+// source: "manual" | "excel" | "auto" | "learned" (aprendido pelo agente, começa não confirmado)
+model TestData {
+  id         String   @id @default(uuid())
+  projectId  String
+  kind       String
+  name       String
+  data       Json
+  source     String   @default("manual")
+  confirmed  Boolean  @default(true)
+  confidence Int      @default(100)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, kind, name])
+}
+
+// Uma rodada do agente Autopilot: explorar → gerar testes → executar → relatório.
+model AutopilotRun {
+  id           String    @id @default(uuid())
+  projectId    String
+  status       String    @default("RUNNING") // RUNNING | COMPLETED | FAILED
+  phase        String?   // texto amigável da etapa atual
+  startUrl     String?
+  options      Json?
+  pagesFound   Int       @default(0)
+  totalTests   Int       @default(0)
+  passed       Int       @default(0)
+  failed       Int       @default(0)
+  report       Json?
+  errorMessage String?
+  createdAt    DateTime  @default(now())
+  finishedAt   DateTime?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// Rodar o Autopilot sozinho: por horário (frequency/hour/weekday) e/ou por webhook (deploy/CI).
+model AutopilotSchedule {
+  id           String    @id @default(uuid())
+  projectId    String    @unique
+  enabled      Boolean   @default(false)
+  frequency    String    @default("daily") // hourly | daily | weekly
+  hour         Int       @default(8)       // 0-23, no fuso do servidor (TZ)
+  weekday      Int       @default(1)       // 0=domingo … 6=sábado (só weekly)
+  webhookToken String    @unique
+  lastRunAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// Contrato da API do projeto (OpenAPI/Swagger) — vira testes de API no Autopilot.
+model ApiSpec {
+  id          String   @id @default(uuid())
+  projectId   String   @unique
+  title       String
+  baseUrl     String                     // URL base da API (servers[0] ou informada)
+  source      String?                    // URL de onde veio, ou "upload"
+  spec        Json                       // modelo normalizado (ver api-spec.service.ts)
+  endpoints   Int      @default(0)
+  authHeader  String   @default("Authorization")
+  authPrefix  String   @default("Bearer ")
+  allowWrites Boolean  @default(false)   // permite testes que criam/alteram/apagam dados (POST/PUT/PATCH/DELETE válidos)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}

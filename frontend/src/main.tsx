@@ -1,22 +1,13 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { AuthProvider }    from "./context/AuthContext.js";
-import { ProjectProvider } from "./context/ProjectContext.js";
-import App from "./App.js";
-import ErrorBoundary from "./components/ErrorBoundary.js";
+import App from "./App";
 import "./index.css";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <ErrorBoundary>
-    <BrowserRouter basename="/qa-manager">
-      <AuthProvider>
-        <ProjectProvider>
-          <App />
-        </ProjectProvider>
-      </AuthProvider>
+    <BrowserRouter>
+      <App />
     </BrowserRouter>
-    </ErrorBoundary>
   </React.StrictMode>
 );
