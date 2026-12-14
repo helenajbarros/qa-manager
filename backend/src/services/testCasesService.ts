@@ -40,19 +40,35 @@ export async function findById(id: number | string) {
   return rows[0];
 }
 
-export async function create({ module_id, title, description, preconditions, steps, expected_result, priority, assigned_to_id }: any, userId?: number) {
-  const rows = await query<{id: number}>("INSERT INTO test_cases (module_id,title,description,preconditions,steps,expected_result,priority,assigned_to_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
-    [module_id||null, title.trim(), description||null, preconditions||null, steps||null, expected_result||null, priority||"medium", assigned_to_id||null]);
+const cleanRef = (v: unknown): string => String(v ?? "").trim().slice(0, 200);
+
+/**
+ * Regra do "Código do robô": quem cria pode definir; depois, só o admin muda ou apaga.
+ * Os outros perfis (e o Autopilot) só conseguem preencher quando está vazio. Sem o campo no corpo, mantém o que já existe.
+ */
+export function resolveRef(prev: string | null | undefined, incoming: unknown, role?: string): string {
+  const cur = cleanRef(prev);
+  if (incoming === undefined) return cur;
+  const next = cleanRef(incoming);
+  if (role === "admin") return next;
+  return cur ? cur : next;
+}
+
+export async function create({ module_id, title, description, preconditions, steps, expected_result, priority, assigned_to_id, ref_externa }: any, userId?: number) {
+  const rows = await query<{id: number}>("INSERT INTO test_cases (module_id,title,description,preconditions,steps,expected_result,priority,assigned_to_id,ref_externa) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
+    [module_id||null, title.trim(), description||null, preconditions||null, steps||null, expected_result||null, priority||"medium", assigned_to_id||null, cleanRef(ref_externa) || null]);
   const tc = await findById(rows[0].id);
   await logActivity(rows[0].id, userId || null, "criou o caso de teste", null);
   return tc;
 }
 
-export async function update(id: number | string, { module_id, title, description, preconditions, steps, expected_result, priority, assigned_to_id }: any, userId?: number) {
+export async function update(id: number | string, { module_id, title, description, preconditions, steps, expected_result, priority, assigned_to_id, ref_externa }: any, userId?: number, role?: string) {
   const prev = await findById(id) as any;
-  await execute("UPDATE test_cases SET module_id=$1,title=$2,description=$3,preconditions=$4,steps=$5,expected_result=$6,priority=$7,assigned_to_id=$8 WHERE id=$9",
-    [module_id||null, title.trim(), description||null, preconditions||null, steps||null, expected_result||null, priority||"medium", assigned_to_id||null, id]);
+  const ref = resolveRef(prev?.ref_externa, ref_externa, role);
+  await execute("UPDATE test_cases SET module_id=$1,title=$2,description=$3,preconditions=$4,steps=$5,expected_result=$6,priority=$7,assigned_to_id=$8,ref_externa=$9 WHERE id=$10",
+    [module_id||null, title.trim(), description||null, preconditions||null, steps||null, expected_result||null, priority||"medium", assigned_to_id||null, ref || null, id]);
   if (prev) {
+    if (cleanRef(prev.ref_externa) !== ref) await logActivity(id, userId ?? null, ref ? "alterou o código do robô" : "apagou o código do robô", null);
     if (prev.title !== title.trim()) await logActivity(id, userId ?? null, "editou o título", `"${prev.title}" → "${title.trim()}"`);
     if (String(prev.module_id) !== String(module_id)) await logActivity(id, userId ?? null, "alterou o módulo", null);
     if (prev.priority !== (priority || "medium")) {

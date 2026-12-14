@@ -23,6 +23,7 @@ interface TestCaseFormData {
   module_id: string;
   priority: string;
   assigned_to_id: string;
+  ref_externa: string;
 }
 
 interface TestCaseFormProps {
@@ -76,7 +77,7 @@ function Pagination({ page, totalPages, total, onChange, pageSize, onPageSizeCha
   );
 }
 
-function TestCaseForm({ initial = {}, modules, users, onSave, onCancel, saving }: TestCaseFormProps) {
+function TestCaseForm({ initial = {}, modules, users, onSave, onCancel, saving, isAdmin }: TestCaseFormProps & { isAdmin?: boolean }) {
   const [form, setForm] = useState({
     module_id:       initial.module_id       || "",
     title:           initial.title           || "",
@@ -86,6 +87,7 @@ function TestCaseForm({ initial = {}, modules, users, onSave, onCancel, saving }
     expected_result: initial.expected_result || "",
     priority:        initial.priority        || "medium",
     assigned_to_id:  initial.assigned_to_id  || "",
+    ref_externa:     initial.ref_externa     || "",
   });
   const set = (k: keyof TestCaseFormData) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm(f => ({...f, [k]: e.target.value}));
   return (
@@ -119,6 +121,17 @@ function TestCaseForm({ initial = {}, modules, users, onSave, onCancel, saving }
       <Field label="Resultado esperado">
         <textarea data-testid="textarea-caso-resultado" value={form.expected_result} onChange={set("expected_result")} placeholder="O que deve acontecer..." />
       </Field>
+      {!!initial.ref_externa && (
+        <Field label="Código do robô (QA Autopilot)">
+          <input value={form.ref_externa} onChange={set("ref_externa")} readOnly={!isAdmin} disabled={!isAdmin}
+            data-testid="input-caso-codigo-robo" style={{fontFamily:"var(--font-mono, monospace)",fontSize:12}} />
+          <div style={{fontSize:12,color:"var(--text-muted)",marginTop:4}}>
+            Identificação interna que o QA Autopilot usa para reconhecer este caso e não criar uma cópia a cada envio.
+            {isAdmin ? " Você pode alterar ou apagar; se apagar, o Autopilot pode criar um caso repetido ao enviar de novo."
+                     : " Só o administrador pode alterar ou apagar."}
+          </div>
+        </Field>
+      )}
       <div className="modal-footer">
         <button className="btn" onClick={onCancel}>Cancelar</button>
         <button className="btn btn-primary" onClick={() => onSave(form)}
@@ -718,7 +731,7 @@ export default function TestCases() {
       {modal && (
         <Modal title={modal.mode==="create"?"Novo caso de teste":"Editar caso"} onClose={() => setModal(null)}>
           <TestCaseForm initial={modal.item||{}} modules={modules||[]} users={users||[]}
-            onSave={handleSave} onCancel={() => setModal(null)} saving={saving} />
+            onSave={handleSave} onCancel={() => setModal(null)} saving={saving} isAdmin={user?.role === "admin"} />
         </Modal>
       )}
       {confirm && (

@@ -59,3 +59,26 @@ describe("distribuir casos por módulo", () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 });
+
+import { resolveRef } from "../src/services/testCasesService";
+describe("Código do robô do caso: quem pode mudar", () => {
+  it("admin muda e apaga", () => {
+    expect(resolveRef("a", "b", "admin")).toBe("b");
+    expect(resolveRef("a", "", "admin")).toBe("");
+  });
+  it("outros perfis (e o Autopilot) só preenchem quando está vazio", () => {
+    expect(resolveRef("", "novo", "manager")).toBe("novo");
+    expect(resolveRef(null, "novo", "qa")).toBe("novo");
+    expect(resolveRef("a", "b", "manager")).toBe("a");
+    expect(resolveRef("a", "", "manager")).toBe("a");
+  });
+  it("sem o campo no corpo, mantém o que existe", () => {
+    expect(resolveRef("a", undefined, "manager")).toBe("a");
+    expect(resolveRef("a", undefined, "admin")).toBe("a");
+    expect(resolveRef(undefined, undefined, "admin")).toBe("");
+  });
+  it("limpa espaços e limita o tamanho", () => {
+    expect(resolveRef("", "  x  ", "admin")).toBe("x");
+    expect(resolveRef("", "y".repeat(500), "admin")).toHaveLength(200);
+  });
+});

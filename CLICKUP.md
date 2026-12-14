@@ -57,6 +57,11 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.15.0: "Código do robô" em campo próprio
+- O caso de teste ganhou o campo **Código do robô (QA Autopilot)**: a identificação interna que o Autopilot usa para reconhecer o caso e não criar cópia. Aparece na edição do caso, com uma explicação curta, quando o caso veio do Autopilot.
+- **Só o administrador altera ou apaga.** Os demais perfis veem o campo bloqueado. Se o admin apagar, o Autopilot pode criar um caso repetido ao enviar de novo (o campo avisa isso).
+- Mudança de banco: coluna nova `ref_externa` em `test_cases` (só acrescenta, aplicada sozinha ao subir). Precisa estar no ar antes do Autopilot v28.54.
+
 ## v1.14.0: excluir módulo distribuindo os casos
 - Ao excluir um módulo que tem casos, abre uma lista com **cada caso e o módulo sugerido** (pelo texto do título, passos e descrição, entre os módulos que já existem). Você ajusta o que quiser, escolhe um destino para os que ficaram sem sugestão e confirma; só então o módulo é excluído.
 - Os bugs ligados a cada caso acompanham o novo módulo. Só aceita destino do mesmo projeto.

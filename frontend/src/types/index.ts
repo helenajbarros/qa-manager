@@ -61,6 +61,7 @@ export interface TestCase {
   expected_result?: string | null;
   module_id?: number | null;
   module_name?: string | null;
+  ref_externa?: string | null;
   project_id: number;
   status: TestCaseStatus;
   test_type?: TestType | null;

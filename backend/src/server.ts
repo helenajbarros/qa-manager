@@ -15,6 +15,7 @@ import { addEnvironmentsTable }    from "./database/migrations_environments";
 import { addSettingsTable }       from "./database/migrations_settings";
 import { addPasswordResetAndMailPrefs } from "./database/migrations_password_reset";
 import { addAutopilotAccess } from "./database/migrations_autopilot";
+import { addCaseRef } from "./database/migrations_case_ref";
 import { addProjectKnowledge } from "./database/migrations_project_knowledge";
 import { runSeed }                from "./database/seed";
 import app from "./app";
@@ -38,6 +39,7 @@ async function start(): Promise<void> {
   await addSettingsTable();
   await addPasswordResetAndMailPrefs();
   await addAutopilotAccess();
+  await addCaseRef();
   await addProjectKnowledge();
   await runSeed();
   app.listen(PORT, () => {
