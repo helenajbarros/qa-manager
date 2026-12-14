@@ -693,7 +693,9 @@ export default function Dashboard() {
         <MetricCard label="Não executados"     value={summary.not_executed} />
         <MetricCard label="Total de bugs"      value={bugs.total} />
         <MetricCard label="Bugs abertos"       value={bugs.open}                  color="var(--danger)" />
-        <MetricCard label="Bugs que voltaram"  value={(bugs as any).returned ?? 0} color="var(--warning)" sub="saíram de Corrigido/Fechado e reabriram" />
+        {((bugs as any).returned ?? 0) > 0 && (
+          <MetricCard label="Bugs que voltaram"  value={(bugs as any).returned} color="var(--warning)" sub="saíram de Corrigido/Fechado e reabriram" />
+        )}
 
       </div>
 

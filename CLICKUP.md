@@ -57,6 +57,9 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.13.1: cartão "Bugs que voltaram" só aparece quando há bug que voltou
+- No Dashboard o cartão some quando nenhum bug voltou (número zero não ocupa espaço).
+
 ## v1.13.0: bugs que voltaram
 - **Bugs**: caixinha "↩ Voltaram (N)" filtra os bugs que já foram Corrigidos/Fechados e reabriram; a lista mostra a etiqueta "↩ Voltou" (com ×N se foi mais de uma vez).
 - **Dashboard**: cartão "Bugs que voltaram" (respeita o projeto escolhido).
