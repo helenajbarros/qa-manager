@@ -312,6 +312,7 @@ export default function Bugs() {
   const [filterMod,      setFilterMod]      = useState("");
   const [filterCycle,    setFilterCycle]    = useState("");
   const [filterOrigin,   setFilterOrigin]   = useState("");
+  const [onlyReturned,   setOnlyReturned]   = useState(false);
   const [filterCreator,  setFilterCreator]  = useState("");
   const [saving,         setSaving]         = useState(false);
   const [err,            setErr]            = useState<string | null>(null);
@@ -371,6 +372,7 @@ export default function Bugs() {
     if (filterSt  && b.status   !== filterSt)           return false;
     if (filterMod && String(b.module_id) !== filterMod) return false;
     if (filterCreator === "__none" ? !!creatorOf(b) : (filterCreator && creatorOf(b) !== filterCreator)) return false;
+    if (onlyReturned && !((b as any).returned_count > 0)) return false;
     if (filterOrigin === "clickup" && !fromClickup(b)) return false;
     if (filterOrigin === "local"   &&  fromClickup(b)) return false;
     if (search && !b.title.toLowerCase().includes(search.toLowerCase()) &&
@@ -406,7 +408,7 @@ export default function Bugs() {
     .filter(c => c.status !== "active")
     .sort((a, b) => new Date(b.start_date||0) - new Date(a.start_date||0))
     .slice(0, 5);
-  const hasFilters = filterSev || filterSt || filterMod || filterCycle || filterOrigin || filterCreator || search;
+  const hasFilters = filterSev || filterSt || filterMod || filterCycle || filterOrigin || onlyReturned || filterCreator || search;
 
   async function handleSave(form) {
     setSaving(true); setErr(null);
@@ -559,6 +561,10 @@ export default function Bugs() {
           <option value="clickup">⬇ Importados do ClickUp</option>
           <option value="local">Criados aqui</option>
         </select>
+        <label title="Bugs que já foram Corrigidos ou Fechados e voltaram a ficar abertos" style={{display:"flex",alignItems:"center",gap:6,fontSize:13,cursor:"pointer"}}>
+          <input type="checkbox" checked={onlyReturned} onChange={e=>{ setOnlyReturned(e.target.checked); setPage(1); }} />
+          ↩ Voltaram ({(bugs||[]).filter((b:any)=>b.returned_count>0).length})
+        </label>
         <select value={filterMod} onChange={e=>{ setFilterMod(e.target.value); setPage(1); }}
           style={{padding:"6px 10px",borderRadius:6,border:"1px solid var(--border)",fontSize:13}}>
           <option value="">Módulo</option>
@@ -634,6 +640,7 @@ export default function Bugs() {
                         ? <a href={b.tracker_url} target="_blank" rel="noreferrer"
                             style={{color:"var(--accent)",fontSize:12,whiteSpace:"nowrap"}}>{inClickup(b) ? "✅ ClickUp" : "🔗 Abrir"}</a>
                         : "—"}
+                      {(b as any).returned_count > 0 && <div title="Já foi corrigido/fechado e voltou a ficar aberto" style={{fontSize:10,fontWeight:700,color:"var(--danger)"}}>↩ Voltou{(b as any).returned_count > 1 ? ` ×${(b as any).returned_count}` : ""}</div>}
                       {b.tracker_url && fromClickup(b) && <div title="Veio de uma task criada no ClickUp" style={{fontSize:10,color:"var(--text-muted)"}}>⬇ importado</div>}
                     </td>
                     <td>

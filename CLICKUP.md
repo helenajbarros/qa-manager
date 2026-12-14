@@ -57,6 +57,11 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
+## v1.13.0: bugs que voltaram
+- **Bugs**: caixinha "↩ Voltaram (N)" filtra os bugs que já foram Corrigidos/Fechados e reabriram; a lista mostra a etiqueta "↩ Voltou" (com ×N se foi mais de uma vez).
+- **Dashboard**: cartão "Bugs que voltaram" (respeita o projeto escolhido).
+- Lido do histórico de status de cada bug. Mudanças feitas antes de o histórico existir (ou não registradas pelo espelhamento do ClickUp) não aparecem.
+
 ## v1.12.6: Autopilot abre no mesmo projeto
 - "Abrir o Autopilot" passa o projeto selecionado no QA Manager (id e nome). O Autopilot (v28.44+) abre nesse projeto: primeiro pelo vínculo de envio ("Enviar ao QA Manager"), depois pelo nome. Se não achar, avisa e mantém o projeto que estava aberto.
 ## v1.12.5: chat responde sobre a rodada e o mapa de telas do robô

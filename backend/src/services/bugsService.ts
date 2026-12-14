@@ -47,9 +47,15 @@ export async function backfillModules(projectId: number): Promise<number> {
   return n;
 }
 
+/** Quantas vezes o bug saiu de Corrigido/Fechado e voltou a ficar aberto (lido do log de status). */
+export const RETURNED_COUNT_SQL = `(SELECT COUNT(*) FROM bug_activity ba WHERE ba.bug_id = b.id AND ba.action = 'alterou o status'
+  AND (ba.detail LIKE 'fixed → %' OR ba.detail LIKE 'closed → %')
+  AND ba.detail NOT LIKE '% → fixed' AND ba.detail NOT LIKE '% → closed')`;
+
 const BASE_Q = `
   SELECT b.*, m.name AS module_name, u.name AS created_by_name, a.name AS assigned_to_name,
     tc.title AS test_case_title,
+    ${RETURNED_COUNT_SQL} AS returned_count,
     pe.name AS environment_name, pe.color AS environment_color,
     (SELECT cyc.status FROM test_executions tex JOIN test_cycles cyc ON cyc.id = tex.cycle_id
      WHERE tex.bug_id = b.id ORDER BY cyc.created_at DESC LIMIT 1) AS cycle_status

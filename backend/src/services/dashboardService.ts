@@ -1,3 +1,4 @@
+import { RETURNED_COUNT_SQL } from "./bugsService";
 import { query, USE_PG } from "../database/connection";
 
 function cast(col: string): string {
@@ -179,10 +180,14 @@ export async function getDashboard({ project_id, cycle_id, date_from, date_to }:
     open: num(r.open),
   }));
 
+  // bugs que voltaram (saíram de Corrigido/Fechado e reabriram): do log de status, no escopo do projeto
+  const retRows = await query<any>(`SELECT COUNT(*) AS n FROM bugs b WHERE ${RETURNED_COUNT_SQL} > 0 ${pWhereB}`).catch(() => [{ n: 0 }]);
+  const returnedBugs = num(retRows[0]?.n);
+
   return {
     summary: { total_cases: totalCases, total_executions: total, passed, failed, blocked, not_executed: notExec,
       success_rate: rate(passed), fail_rate: rate(failed), block_rate: rate(blocked) },
-    bugs: { total: num(bugs.total), open: num(bugs.open), in_progress: num(bugs.in_progress), in_review: num(bugs.in_review), fixed: num(bugs.fixed), closed: num(bugs.closed) },
+    bugs: { total: num(bugs.total), open: num(bugs.open), in_progress: num(bugs.in_progress), in_review: num(bugs.in_review), fixed: num(bugs.fixed), closed: num(bugs.closed), returned: returnedBugs },
     modules:         modRows.map((m: any) => ({...m, total_cases:num(m.total_cases), total_executions:num(m.total_executions), passed:num(m.passed), failed:num(m.failed), blocked:num(m.blocked), not_executed:num(m.not_executed)})),
     bugs_per_module: bpmRows.map((m: any) => ({...m, total_cases:num(m.total_cases), total_bugs:num(m.total_bugs), open_bugs:num(m.open_bugs), fixed_bugs:num(m.fixed_bugs)})),
     cycles: cycleRows.map((c: any) => ({...c, total_executions:num(c.total_executions), passed:num(c.passed), failed:num(c.failed), blocked:num(c.blocked), not_executed:num(c.not_executed), bugs: bugsByCycle[c.id] || {total:0,open:0,in_progress:0,in_review:0,fixed:0,closed:0}})),
