@@ -1,30 +1,10 @@
-# Dependências (reinstaladas com npm install)
 node_modules/
-**/node_modules/
-
-# Variáveis de ambiente — contém segredos (JWT_SECRET, ANTHROPIC_API_KEY,
-# senha de login automático se configurada). NUNCA commitar isso.
-backend/.env
+dist/
 .env
-.env.local
-
-# Builds
-backend/dist/
-frontend/dist/
-
-# Uploads locais (prints, vídeos, diffs) — se alguém rodar fora do Docker
-# e gerar essa pasta localmente, não deve ir pro repositório
-backend/uploads/
-
-# Prisma
-backend/prisma/*.db
-
-# Logs
-*.log
-npm-debug.log*
-
-# Editor / SO
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
+.env.*
+!.env.example
+!.env.docker.example
+*.db
+uploads/
+.vscode/*
+!.vscode/settings.json
