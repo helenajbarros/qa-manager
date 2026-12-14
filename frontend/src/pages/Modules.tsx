@@ -99,6 +99,7 @@ export default function Modules() {
   );
   const [modal,   setModal]   = useState<ModalState | null>(null);
   const [confirm, setConfirm] = useState<ModuleWithCount | null>(null);
+  const [moveTo,  setMoveTo]  = useState("");
   const [search,  setSearch]  = useState("");
   const [page,    setPage]    = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -125,8 +126,8 @@ export default function Modules() {
     finally { setSaving(false); }
   }
 
-  async function handleDelete(id: number) {
-    try { await modulesApi.delete(id); setConfirm(null); refetch(); }
+  async function handleDelete(id: number, target?: string) {
+    try { await modulesApi.delete(id, target ? Number(target) : undefined); setConfirm(null); setMoveTo(""); refetch(); }
     catch(e) { setConfirm(null); alert(e.message || "Não foi possível excluir o módulo."); }
   }
 
@@ -181,9 +182,27 @@ export default function Modules() {
           <ModuleForm initial={modal.item||{}} onSave={handleSave} onCancel={()=>setModal(null)} saving={saving} />
         </Modal>
       )}
-      {confirm && (
-        <ConfirmModal message={`Excluir "${confirm.name}"? Esta ação não pode ser desfeita. Módulos com casos de teste vinculados não podem ser excluídos.`}
+      {confirm && !(confirm.test_count && confirm.test_count > 0) && (
+        <ConfirmModal message={`Excluir "${confirm.name}"? Esta ação não pode ser desfeita.`}
           onConfirm={()=>handleDelete(confirm.id)} onCancel={()=>setConfirm(null)} />
+      )}
+      {confirm && !!confirm.test_count && confirm.test_count > 0 && (
+        <div className="modal-overlay">
+          <div className="modal" style={{ maxWidth: 420 }}>
+            <h3>Excluir "{confirm.name}"</h3>
+            <p style={{ color: "var(--text-muted)", fontSize: 13, margin: "12px 0" }}>
+              Este módulo tem {confirm.test_count} caso(s) de teste. Escolha outro módulo para receber os casos (e os bugs ligados a ele) antes de excluir.
+            </p>
+            <select value={moveTo} onChange={e=>setMoveTo(e.target.value)} style={{ width: "100%", marginBottom: 16 }}>
+              <option value="">Mover os casos para…</option>
+              {((modules as ModuleWithCount[]) || []).filter(m => m.id !== confirm.id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+            <div className="modal-footer">
+              <button className="btn" onClick={()=>{ setConfirm(null); setMoveTo(""); }}>Cancelar</button>
+              <button className="btn btn-danger" disabled={!moveTo} onClick={()=>handleDelete(confirm.id, moveTo)}>Mover e excluir</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

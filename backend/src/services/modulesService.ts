@@ -26,13 +26,26 @@ export async function update(id: string | number, { name, description }: Partial
   return findById(id);
 }
 
-export async function remove(id: string | number) {
+export async function remove(id: string | number, moveTo?: string | number | null) {
   const cases = await query<{total: string}>("SELECT COUNT(*) AS total FROM test_cases WHERE module_id=$1", [id]);
   const total = parseInt(cases[0]?.total || "0");
   if (total > 0) {
-    const err = new Error(`Módulo possui ${total} caso(s) de teste vinculado(s). Remova os casos antes de excluir o módulo.`);
-    (err as any).status = 400;
-    throw err;
+    if (!moveTo) {
+      const err = new Error(`Módulo possui ${total} caso(s) de teste vinculado(s). Escolha outro módulo para receber os casos, ou remova os casos antes.`);
+      (err as any).status = 400;
+      throw err;
+    }
+    // os casos (e os bugs ligados ao módulo) vão para o módulo escolhido, que precisa ser do mesmo projeto
+    const rows = await query<{id: number; project_id: number | null}>("SELECT id, project_id FROM modules WHERE id IN ($1,$2)", [id, moveTo]);
+    const from = rows.find((r) => String(r.id) === String(id));
+    const to = rows.find((r) => String(r.id) === String(moveTo));
+    if (!from || !to || String(id) === String(moveTo) || (from.project_id ?? null) !== (to.project_id ?? null)) {
+      const err = new Error("Escolha outro módulo do mesmo projeto para receber os casos.");
+      (err as any).status = 400;
+      throw err;
+    }
+    await execute("UPDATE test_cases SET module_id=$1 WHERE module_id=$2", [moveTo, id]);
+    await execute("UPDATE bugs SET module_id=$1 WHERE module_id=$2", [moveTo, id]);
   }
   return execute("DELETE FROM modules WHERE id=$1", [id]);
 }

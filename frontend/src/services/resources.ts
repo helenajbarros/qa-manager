@@ -62,7 +62,7 @@ export const modulesApi = {
   list:   (p?: Record<string, unknown>) => api.get<Module[]>(`/modules${qs(p)}`),
   create: (d: Partial<Module>)          => api.post<Module>("/modules", d),
   update: (id: number, d: Partial<Module>) => api.put<Module>(`/modules/${id}`, d),
-  delete: (id: number)                  => api.delete<void>(`/modules/${id}`),
+  delete: (id: number, moveTo?: number) => api.delete<void>(`/modules/${id}${moveTo ? `?move_to=${moveTo}` : ""}`),
 };
 
 export const testCasesApi = {
