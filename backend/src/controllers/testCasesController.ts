@@ -43,3 +43,7 @@ export const importExcel = async (req: AuthRequest, res: Response, next: NextFun
     r.ok(res, result);
   } catch(e){next(e);}
 };
+
+export const bulkModule = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try { r.ok(res, await svc.bulkSetModule(req.body?.items)); } catch (e) { next(e); }
+};

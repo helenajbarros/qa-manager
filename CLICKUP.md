@@ -57,9 +57,10 @@ Task criada **direto no ClickUp** (na lista configurada) vira bug no QA Manager:
 - Não reimporta o que já é bug, nem as tasks criadas pelo próprio QA Manager (tag `qa-manager`).
 - O webhook usa o token de quem ligou o espelhamento (guardado cifrado, só para isso).
 
-## v1.14.0: excluir módulo movendo os casos
-- Ao excluir um módulo que tem casos de teste, você escolhe outro módulo do mesmo projeto e os casos (e os bugs ligados ao módulo) vão para ele antes da exclusão. Antes o sistema só recusava.
-- Serve para limpar módulos que não são módulos de verdade, como os "IA · sugeridos" criados por versões antigas do Autopilot.
+## v1.14.0: excluir módulo distribuindo os casos
+- Ao excluir um módulo que tem casos, abre uma lista com **cada caso e o módulo sugerido** (pelo texto do título, passos e descrição, entre os módulos que já existem). Você ajusta o que quiser, escolhe um destino para os que ficaram sem sugestão e confirma; só então o módulo é excluído.
+- Os bugs ligados a cada caso acompanham o novo módulo. Só aceita destino do mesmo projeto.
+- Serve para limpar módulos que não são módulos de verdade, como os "IA · sugeridos" criados por versões antigas do Autopilot. Módulos "IA · …" não aparecem como destino.
 
 ## v1.13.1: cartão "Bugs que voltaram" só aparece quando há bug que voltou
 - No Dashboard o cartão some quando nenhum bug voltou (número zero não ocupa espaço).

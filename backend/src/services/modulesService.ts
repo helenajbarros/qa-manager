@@ -47,5 +47,6 @@ export async function remove(id: string | number, moveTo?: string | number | nul
     await execute("UPDATE test_cases SET module_id=$1 WHERE module_id=$2", [moveTo, id]);
     await execute("UPDATE bugs SET module_id=$1 WHERE module_id=$2", [moveTo, id]);
   }
+  await execute("UPDATE bugs SET module_id=NULL WHERE module_id=$1", [id]);
   return execute("DELETE FROM modules WHERE id=$1", [id]);
 }

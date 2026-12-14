@@ -8,6 +8,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 const router = Router();
 router.post("/excel/parse",  upload.single("file"), c.parseExcel);
 router.post("/excel/import", upload.single("file"), c.importExcel);
+router.post("/bulk-module", requireAdminOrManager, c.bulkModule);
 router.get("/",     c.index);
 router.get("/:id",  c.show);
 router.post("/",    c.store);

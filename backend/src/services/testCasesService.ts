@@ -136,3 +136,28 @@ export async function importFromExcel(
 
   return results;
 }
+
+/**
+ * Muda o módulo de vários casos de uma vez (cada um para o seu). Só aceita destino do mesmo projeto do caso;
+ * os bugs ligados ao caso acompanham o novo módulo. Devolve quantos casos mudaram de verdade.
+ */
+export async function bulkSetModule(items: { id: number | string; module_id: number | string }[]) {
+  const list = (Array.isArray(items) ? items : []).filter((i) => i && i.id && i.module_id).slice(0, 2000);
+  for (const it of list) {
+    await execute(
+      `UPDATE test_cases SET module_id=$1 WHERE id=$2 AND module_id IS NOT NULL
+         AND (SELECT project_id FROM modules WHERE id=$1) = (SELECT project_id FROM modules WHERE id=test_cases.module_id)`,
+      [it.module_id, it.id]
+    );
+    await execute(
+      `UPDATE bugs SET module_id=$1 WHERE test_case_id=$2 AND EXISTS (SELECT 1 FROM test_cases WHERE id=$2 AND module_id=$1)`,
+      [it.module_id, it.id]
+    );
+  }
+  if (!list.length) return { requested: 0, moved: 0 };
+  const ph = list.map((_, i) => `$${i + 1}`).join(",");
+  const rows = await query<{ id: number; module_id: number }>(`SELECT id, module_id FROM test_cases WHERE id IN (${ph})`, list.map((i) => i.id));
+  const want = new Map(list.map((i) => [String(i.id), String(i.module_id)]));
+  const moved = rows.filter((r) => want.get(String(r.id)) === String(r.module_id)).length;
+  return { requested: list.length, moved };
+}

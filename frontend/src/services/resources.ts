@@ -66,6 +66,7 @@ export const modulesApi = {
 };
 
 export const testCasesApi = {
+  bulkModule:  (items: { id: number; module_id: number }[]) => api.post<{ requested: number; moved: number }>("/test-cases/bulk-module", { items }),
   list:        (p?: TestCaseFilters)   => api.get<TestCase[]>(`/test-cases${qs(p as Record<string, unknown>)}`),
   get:         (id: number)            => api.get<TestCase>(`/test-cases/${id}`),
   create:      (d: Partial<TestCase>)  => api.post<TestCase>("/test-cases", d),
